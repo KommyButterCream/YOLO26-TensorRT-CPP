@@ -163,6 +163,7 @@ namespace VisionInference::Detail
 				{
 					start = &events.m_postprocessStart;
 				}
+
 				if (!start->ElapsedMilliseconds(events.m_processed, elapsed))
 				{
 					return false;
@@ -403,14 +404,17 @@ namespace VisionInference::Detail
 		std::span<const cv::Mat> nextImages) noexcept
 	{
 		auto status = BeginInference(images, options, results, timing, nextImages);
+
 		if (status == Status::Ok)
 		{
 			status = QueueDownload(images, options, results, timing);
 		}
+
 		if (status == Status::Ok)
 		{
 			status = CompleteDownload(images, options, results, timing);
 		}
+
 		return status;
 	}
 
@@ -442,11 +446,11 @@ namespace VisionInference::Detail
 	}
 
 	Status InferenceInstance::BeginInference(
-		std::span<const cv::Mat> images,
-		const InferenceOptions& options,
-		std::span<TaskResult> results,
-		GpuTiming* timing,
-		std::span<const cv::Mat> nextImages) noexcept
+		std::span<const cv::Mat> images,				// 현재 추론할 이미지 목록
+		const InferenceOptions& options,				// Threshold 등 추론 요청별 옵션
+		std::span<TaskResult> results,					// 추론 결과를 저장할 TaskResult 목록
+		GpuTiming* timing,								// GPU 성능 측정 결과를 저장할 객체
+		std::span<const cv::Mat> nextImages) noexcept	// 선행 업로드할 다음 요청의 이미지 목록
 	{
 		if (timing != nullptr)
 		{
@@ -457,6 +461,8 @@ namespace VisionInference::Detail
 		{
 			return Status::ModelNotOpen;
 		}
+
+		// ----- [1] 입력 및 상태 검증 ----- //
 
 		auto& resources = *m_resources;
 
@@ -491,12 +497,16 @@ namespace VisionInference::Detail
 			result.Clear();
 		}
 
+		// ----- [2] CUDA Device 설정 ----- //
+
 		if (!CheckCuda(cudaSetDevice(resources.m_deviceId), "cudaSetDevice during inference"))
 		{
 			resources.m_executionFailed = true;
 
 			return FinishWithError(Status::ExecutionFailed);
 		}
+
+		// ----- [3] Batch 크기 설정 ----- //
 
 		const Status batchStatus = SetBatchSize(resources, images.size());
 		if (batchStatus != Status::Ok)
@@ -508,10 +518,13 @@ namespace VisionInference::Detail
 		const bool overlap = resources.m_useInputStream;
 		const auto slotCount = resources.ActivateInputSlots(images.size());
 
+		// ----- [4] 입력 메모리 준비 & 전처리 ----- //
+
 		if (!useGpuPreprocess)
 		{
 			for (std::size_t i = 0; i < images.size(); ++i)
 			{
+				// CPU 전처리는 이곳에서 수행
 				const auto status = m_task->Preprocess(images[i], resources.m_inputs, i);
 				if (status != Status::Ok)
 				{
@@ -521,6 +534,7 @@ namespace VisionInference::Detail
 		}
 		else
 		{
+			// GPU 전처리 전에 원본 이미지 저장 공간 준비
 			const auto status = PrepareInputSlots(images);
 			if (status != Status::Ok)
 			{
@@ -537,28 +551,36 @@ namespace VisionInference::Detail
 
 		if (useGpuPreprocess)
 		{
+			// GPU 전처리 사용 시 복사 및 전처리 수행
 			for (std::size_t i = 0; i < images.size(); ++i)
 			{
 				const auto index = resources.m_nextInputSlot;
+
+				// GPU 전처리 전에 원본 이미지를 CPU에서 GPU로 복사
 				if (i >= prefetched.size() || timing != nullptr)
 				{
 					const auto upload = Upload(images[i], index, i, timing != nullptr);
+
 					if (upload != Status::Ok)
 					{
 						return FinishWithError(upload);
 					}
 				}
 
+				// GPU에 업로드한 원본 이미지를 이용해 GPU 전처리를 수행
 				const auto preprocess = PreprocessUploadedImage(index, i, timing != nullptr);
 				if (preprocess != Status::Ok)
 				{
 					return FinishWithError(preprocess);
 				}
+
 				resources.m_nextInputSlot = (index + 1) % slotCount;
 			}
 		}
 		else
 		{
+			// CPU 전처리 사용 시 Input Tensor Buffer 에 복사한다.
+			// H2D Copy
 			for (auto& input : resources.m_inputs)
 			{
 				if (!CheckCuda(
@@ -583,6 +605,8 @@ namespace VisionInference::Detail
 		}
 #endif
 
+		// ----- [5] TensorRT 추론 등록 ----- //
+
 		if (!Execute())
 		{
 			return FinishWithError(Status::ExecutionFailed);
@@ -594,6 +618,9 @@ namespace VisionInference::Detail
 			return FinishWithError(Status::ExecutionFailed);
 		}
 #endif
+
+		// ----- [6] 다음 이미지 선행 업로드 ----- //
+
 		if (overlap && !timing && nextImages.size() <= resources.m_maxBatchSize)
 		{
 			const auto status = Prefetch(nextImages);
@@ -619,14 +646,19 @@ namespace VisionInference::Detail
 
 		// 이미지별 결과는 슬롯을 재사용하기 전에 복사를 등록한다.
 		const bool perImageDownload = resources.m_outputSlotCount != 0;
+
 		for (std::size_t i = 0; i < images.size(); ++i)
 		{
 			auto& slot = resources.m_outputSlots[resources.m_nextOutputSlot];
+
 			// 첫 사용에는 기다릴 복사가 없다. 재사용은 직전 D2H가 끝난 뒤 허용한다.
+			// 같은 슬롯을 다시 쓰기 전에 마지막으로 후처리 결과 D2H Copy 를 끝내야 한다.
+			// 슬롯이 사용 가능하다면 downloaded 가 Signaled 상태이다.
 			if (resources.m_useOutputStream && slot.m_downloaded.IsRecorded() && !slot.m_downloaded.Wait(compute))
 			{
 				return FinishWithError(Status::ExecutionFailed);
 			}
+
 #if VI_ENABLE_GPU_TIMING
 			if (timing && resources.m_useOutputStream &&
 				!resources.m_timing.m_outputEvents[i].m_postprocessStart.Record(compute))
@@ -636,6 +668,7 @@ namespace VisionInference::Detail
 #endif
 			if (useGpuPostprocess)
 			{
+				// GPU 후처리 진행
 				const Status status = m_task->PostprocessGpu(
 					resources.m_outputs,
 					images[i].size(),
@@ -656,6 +689,7 @@ namespace VisionInference::Detail
 			}
 
 			const std::size_t index = perImageDownload ? i : 0;
+
 #if VI_ENABLE_GPU_TIMING
 			auto& events = resources.m_timing.m_outputEvents[index];
 			if (timing && useGpuPostprocess && !events.m_processed.Record(resources.m_inferenceStream.Get()))
@@ -663,6 +697,8 @@ namespace VisionInference::Detail
 				return FinishWithError(Status::ExecutionFailed);
 			}
 #endif
+			// 후처리 완료 되었으므로 Inference Stream 에서 procxessed 이벤트 기록
+			// D2H Copy Output Stream(SEG) or Inference Stream(CLS/OBJ) 에서 기록을 대기한다.
 			if (resources.m_useOutputStream && (!slot.m_processed.Record(compute) || !slot.m_processed.Wait(copy)))
 			{
 				return FinishWithError(Status::ExecutionFailed);
@@ -674,17 +710,21 @@ namespace VisionInference::Detail
 				return FinishWithError(Status::ExecutionFailed);
 			}
 #endif
+			// 후처리가 완료 되었으므로 D2H Copy 수행
 			const Status status = Download(images[index], results[index], slot);
 			if (status != Status::Ok)
 			{
 				return FinishWithError(status);
 			}
+
 #if VI_ENABLE_GPU_TIMING
 			if (timing && !events.m_downloaded.Record(copy))
 			{
 				return FinishWithError(Status::ExecutionFailed);
 			}
 #endif
+
+			// D2H 복사 완료 되었으므로 downloaded 이벤트 기록
 			if (resources.m_useOutputStream)
 			{
 				if (!slot.m_downloaded.Record(copy))
@@ -729,6 +769,7 @@ namespace VisionInference::Detail
 			return Status::Ok;
 		}
 
+		// SEG 는 이 경로를 수행한다.
 		return m_task->Download(resources.m_outputs, image.size(), result, stream, slot);
 	}
 
@@ -838,8 +879,12 @@ namespace VisionInference::Detail
 
 	Status InferenceInstance::PrepareInputSlots(std::span<const cv::Mat> images) noexcept
 	{
+		// 입력 이미지 크기는 인퍼런스 시작 시점에 알 수 있으므로
+		// 이곳에서 이미지 크기만큼 Slot image buffer 크기를 확보한다.
+
 		auto& resources = *m_resources;
 		const auto count = resources.m_activeInputSlotCount;
+
 		// 단일 스트림은 하나의 슬롯에 배치 내 가장 큰 이미지를 담는다.
 		for (std::size_t i = 0; i < count && i < images.size(); ++i)
 		{
@@ -851,8 +896,10 @@ namespace VisionInference::Detail
 				{
 					return Status::InvalidArgument;
 				}
+
 				required = (std::max)(required, bytes);
 			}
+
 			auto& slot = resources.m_inputSlots[(resources.m_nextInputSlot + i) % count];
 			if (!slot.m_image.EnsureCapacity(required, resources.m_deviceId))
 			{
@@ -866,6 +913,7 @@ namespace VisionInference::Detail
 	bool InferenceInstance::Execute() noexcept
 	{
 		auto& resources = *m_resources;
+
 		if (resources.m_useCudaGraph)
 		{
 			// Graph 사용을 요청했다면 Open에서 실행 Graph가 준비되어 있어야 한다.
@@ -921,6 +969,7 @@ namespace VisionInference::Detail
 		}
 
 		// 같은 슬롯을 다시 쓰기 전에 마지막으로 등록한 전처리가 읽기를 끝내야 한다.
+		// 슬롯이 사용 가능하다면 consumed 가 Signaled 상태이다.
 		if (overlap && slot.m_consumed.IsRecorded() && !slot.m_consumed.Wait(stream))
 		{
 			return Status::ExecutionFailed;
@@ -964,6 +1013,9 @@ namespace VisionInference::Detail
 			return Status::ExecutionFailed;
 		}
 #endif
+
+		// H2D 복사 완료 되었으므로 uploaded 이벤트 기록
+		// consumed 이벤트는 전처리가 마무리된 후 기록된다.
 		if (overlap && !slot.m_uploaded.Record(stream))
 		{
 			return Status::ExecutionFailed;
@@ -981,12 +1033,15 @@ namespace VisionInference::Detail
 	{
 		auto& resources = *m_resources;
 		const auto slotCount = resources.ActivateInputSlots(nextImages.size());
+
 		for (std::size_t i = 0; i < slotCount && i < nextImages.size(); ++i)
 		{
 			const auto index = (resources.m_nextInputSlot + i) % slotCount;
 			const auto capacity = resources.m_inputSlots[index].m_image.SizeBytes();
+
 			// 활성 슬롯 수가 다음 배치 이상이므로 각 슬롯에 한 장만 예약한다.
 			const auto bytes = SourceImageBytes(nextImages[i]);
+
 			// 추론 중에는 재할당하지 않는다. 남은 이미지는 다음 요청에서 처리한다.
 			if (bytes == 0 || bytes > capacity)
 			{
@@ -1006,8 +1061,10 @@ namespace VisionInference::Detail
 
 				break;
 			}
+
 			resources.m_prefetched = nextImages.first(i + 1);
 		}
+
 		return Status::Ok;
 	}
 
@@ -1018,7 +1075,9 @@ namespace VisionInference::Detail
 		[[maybe_unused]] GpuTiming* timing) noexcept
 	{
 		auto& resources = *m_resources;
+
 		// 다음 요청의 추론까지 기다리지 않도록 복사를 등록한 스트림만 회수한다.
+		// CPU 스레드가 GPU 작업 완료를 기다리기 위해 Synchronize 호출.
 		auto& stream = resources.m_useOutputStream ? resources.m_outputStream : resources.m_inferenceStream;
 		if (!stream.Synchronize())
 		{
@@ -1039,6 +1098,8 @@ namespace VisionInference::Detail
 		}
 #endif
 
+		// GPU 후처리를 사용하더라도 최종적으로 CPU에서
+		// 수행해야 하는 작업이 남아 있기 때문에 Postprocess 도 호출한다.
 		for (std::size_t i = 0; i < images.size(); ++i)
 		{
 			const auto status = m_task->Postprocess(resources.m_outputs, images[i].size(), options, results[i], i);
@@ -1070,6 +1131,8 @@ namespace VisionInference::Detail
 		const auto stream = resources.m_inferenceStream.Get();
 		const bool overlap = resources.m_useInputStream;
 
+		// 같은 슬롯을 다시 쓰기 전에 마지막으로 등록한 전처리가 업로드를 끝내야 한다.
+		// 슬롯이 사용 가능하다면 uploaded 가 Signaled 상태이다.
 		if (overlap && !slot.m_uploaded.Wait(stream))
 		{
 			return Status::ExecutionFailed;
@@ -1081,6 +1144,8 @@ namespace VisionInference::Detail
 			return Status::ExecutionFailed;
 		}
 #endif
+
+		// GPU 전처리 수행
 		const auto status = m_task->PreprocessGpu(slot, resources.m_inputs, stream, imageIndex);
 
 		if (status != Status::Ok)
@@ -1088,6 +1153,8 @@ namespace VisionInference::Detail
 			return status;
 		}
 
+		// GPU 전처리가 완료 되었으므로 consumed 이벤트 기록
+		// 이제 해당 slot 은 다음 H2D Copy 에 사용 가능하다.
 		if (overlap)
 		{
 			if (!slot.m_consumed.Record(stream))
@@ -1344,7 +1411,7 @@ namespace VisionInference::Detail
 	Status InferenceInstance::PrepareExecution(
 		TensorRTResources& resources,
 		HostMemoryMode hostMemoryMode,
-		std::size_t slotBytes)
+	    std::size_t outputSlotBytes)
 	{
 		if (!resources.m_context || resources.m_deviceId < 0 || resources.m_inputs.empty() ||
 			resources.m_outputs.empty() || resources.m_inferenceStream.Get() != nullptr ||
@@ -1384,12 +1451,15 @@ namespace VisionInference::Detail
 			return Status::ResourcePreparationFailed;
 		}
 
-		if (slotBytes != 0)
+		if (outputSlotBytes != 0)
 		{
+			// outputSlotBytes 이 0 이 아니라는 것은 GPU 후처리를 사용한다는 것.
+			// 현재는 SEG 만 사용한다.
+			// OBJ GPU 후처리는 기존 출력 TensorBuffer 를 활용하여 사용하므로 OutputSlot 을 사용하지 않는다.
 			resources.m_outputSlotCount = resources.m_useOutputStream ? 2 : 1;
 			for (std::size_t i = 0; i < resources.m_outputSlotCount; ++i)
 			{
-				if (!resources.m_outputSlots[i].Allocate(slotBytes, resources.m_deviceId, resources.m_useOutputStream))
+				if (!resources.m_outputSlots[i].Allocate(outputSlotBytes, resources.m_deviceId, resources.m_useOutputStream))
 				{
 					return Status::ResourcePreparationFailed;
 				}
@@ -1402,6 +1472,7 @@ namespace VisionInference::Detail
 			const auto capacity =
 				resources.m_useInputStream ? (std::max)(resources.m_maxBatchSize, resources.m_activeInputSlotCount) : 1;
 			resources.m_inputSlots = std::vector<InputSlot>(capacity);
+
 			for (auto& slot : resources.m_inputSlots)
 			{
 				if (resources.m_useInputStream && !slot.CreateEvents(resources.m_deviceId))
@@ -1433,7 +1504,7 @@ namespace VisionInference::Detail
 
 		for (auto& output : resources.m_outputs)
 		{
-			if (!output.Allocate(resources.m_deviceId, hostMemoryMode, resources.m_maxBatchSize, slotBytes == 0))
+			if (!output.Allocate(resources.m_deviceId, hostMemoryMode, resources.m_maxBatchSize, outputSlotBytes == 0))
 			{
 				return Status::ResourcePreparationFailed;
 			}

@@ -174,6 +174,8 @@ namespace VisionInference::Detail
 
 					remainingBytes -= reservedCount * elementBytes;
 
+					// SEG GPU 후처리 결과를 직접 다운로드 할 수 있도록 Pinned Memory 등록
+					// vector가 할당한 메모리를 CUDA Pinned 메모리로 등록
 					if (pinSegmentation)
 					{
 						// 빈 vector의 data()는 유효 주소를 보장하지 않으므로 등록 전에 크기를 설정한다.
@@ -214,6 +216,7 @@ namespace VisionInference::Detail
 
 	std::shared_ptr<InferenceRequest> RequestPool::Acquire()
 	{
+		// 기존 shared_ptr와 소유권을 공유하는 새로운 shared_ptr 획득
 		// 풀의 수명을 유지해줄 참조를 확보
 		// 인퍼런스 세션이 자신의 풀 참조를 해제해도
 		// 요청을 보관한 토큰이나 결과가 남아있으면 풀은 유지되어있다.
@@ -236,6 +239,7 @@ namespace VisionInference::Detail
 		InferenceRequest* request = &m_requests[index];
 
 		// Deleter 설정한 shared ptr 반환
+		// std::shared_ptr의 Custom Deleter는 관리 대상 객체의 포인터를 인자로 전달받도록 되어 있다.
 		return std::shared_ptr<InferenceRequest>(
 		    request,
 		    [pool = std::move(pool), index](InferenceRequest*) noexcept

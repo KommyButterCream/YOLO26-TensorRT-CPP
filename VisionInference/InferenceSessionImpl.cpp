@@ -11,7 +11,7 @@
 #include <span>         // for std::span
 #include <system_error> // for std::system_error
 #include <thread>       // for std::thread
-#include <utility>      // for std::move
+#include <utility>      // for std::exchange, std::move
 #include <vector>       // for std::vector
 
 namespace VisionInference::Detail
@@ -299,13 +299,23 @@ namespace VisionInference::Detail
 			return item;
 		};
 
-		// previous는 next를 확보했을 때만 남기므로 복사 완료를 기다리며 큐에서 잠들지 않는다.
+		// 결과 다운로드가 진행 중인 요청
 		std::shared_ptr<InferenceRequest> downloadingRequest;
-		// 선행 업로드를 위해 확보한 다음 요청
+
+		// 입력 데이터를 미리 업로드할 요청
 		std::shared_ptr<InferenceRequest> nextRequest;
+
 		for (;;)
 		{
-			// 현재 추론을 수행하는 요청
+			// 현재 추론을 수행할 요청
+			// 미리 확보한 요청이 있으면 next -> current 로 이동시키고
+			// next 에는 새로운 Request 를 미리 받는다.
+			// 미리 받는 이유는 A 를 추론하는 동안 B를 GPU 로 전송시키기 위함.
+			// 
+			// 미리 확보한 요청이 없으면 큐를 대기하다가 Request 가 들어오면 하나 받는다.
+			// 이때, 미리 확보한 요청이 없는 경우에는 next 도 없으므로 next Request 도 하나 받는다.
+			// 미리 받는 이유는 A 를 추론하는 동안 B를 GPU 로 전송시키기 위함.
+
 			std::shared_ptr<InferenceRequest> request;
 			bool failed = false;
 
@@ -314,12 +324,15 @@ namespace VisionInference::Detail
 
 				if (nextRequest)
 				{
-					// 확보된 것이 있으면 그것부터 처리한다.
+					// 미리 확보한 요청이 있는 경우
 					// 종료 중에도 이미 확보한 요청부터 처리한다.
-					request = std::move(nextRequest);
+					request = std::exchange(nextRequest, nullptr);
 				}
 				else
 				{
+					// 미리 확보한 요청이 없는 경우
+					// 대기를 하다가 큐에 확보된 Request 가 있으면 깨어나서
+					// Request 하나를 Dequeue 후 처리한다.
 					m_workAvailable.wait(queueLock, [this] { return m_stopping || m_queued > 0; });
 
 					if (m_queued == 0)
@@ -339,31 +352,46 @@ namespace VisionInference::Detail
 				}
 			}
 
-			// 슬롯의 예약 공간 중 실제 접수된 범위만 전달한다.
+			// 현재 추론할 이미지 목록
 			const auto images = request->Images();
+
+			// 현재 추론 결과를 저장할 공간
 			const auto results = request->Results();
 
+			// 다음에 추론할 이미지 목록
 			const auto nextImages = nextRequest ? nextRequest->Images() : std::span<const cv::Mat>{};
 
 			if (!useOutputStream)
 			{
+				// CLS, OBJ, 일반 순차 처리 경로는 이곳을 타고 인퍼런스를 준비한다.
+				// 이미지 복사, 전처리, 추론, 후처리 및 결과 복사를 Inference 함수 안에서 모두 수행.
 				const auto status =
 					failed ? Status::ExecutionFailed
 				           : m_instance.Inference(images, request->m_options, results, nullptr, nextImages);
+
+				// 인퍼런스 완료 후 해당 Request 를 Complete 시켜 Token 소유자가 결과를 받아갈 수 있도록 한다.
 				CompleteRequest(*request, status);
+
 				continue;
 			}
 
-			// 현재 추론을 먼저 등록한다. 출력 스트림에는 아직 직전 요청의 복사만 있다.
+			// useOutputStream == true
+			// SEG OverlapTransfer 경로는 이곳을 타고 인퍼런스를 준비한다.
+			// 현재 요청의 추론을 먼저 등록하고 이전 요청의 다운로드를 기다린다
+			
+			// 현재 요청 추론 등록
 			Status status = failed
 			                    ? Status::ExecutionFailed
 			                    : m_instance.BeginInference(images, request->m_options, results, nullptr, nextImages);
+
+			// 이전 요청 다운로드 완료 처리
 			if (downloadingRequest)
 			{
 				FinishDownload(*downloadingRequest);
 				downloadingRequest.reset();
 			}
 
+			// 현재 요청 결과 다운로드 등록
 			if (status == Status::Ok)
 			{
 				status = m_instance.HasExecutionFailed()
@@ -373,15 +401,17 @@ namespace VisionInference::Detail
 
 			if (status != Status::Ok)
 			{
+				// 추론 실패 -> 즉시 실패 통지
 				CompleteRequest(*request, status);
 			}
 			else if (nextRequest)
 			{
+				// 성공했고 다음 요청이 있음 -> 다운로드 완료 처리를 다음 반복으로 넘김
 				downloadingRequest = std::move(request);
 			}
 			else
 			{
-				// 단건 요청과 종료 중 마지막 요청도 다음 접수 없이 완료한다.
+				// 성공했지만 다음 요청이 없음 -> 현재 다운로드를 기다리고 완료 통지
 				FinishDownload(*request);
 			}
 		}
@@ -394,8 +424,11 @@ namespace VisionInference::Detail
 		{
 			if (status != Status::Ok)
 			{
+				// 실패한 경우 불완전 결과가 외부에 노출되는 것을 방지하기 위해 clear 한다.
 				request.m_results[i].Clear();
 			}
+
+			// 원본 이미지의 참조를 정리한다.
 			request.m_images[i].release();
 		}
 
@@ -410,6 +443,7 @@ namespace VisionInference::Detail
 			request.m_status = status;
 			request.m_ready = true;
 		}
+
 		request.m_completed.notify_all();
 	}
 

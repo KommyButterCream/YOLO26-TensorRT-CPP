@@ -56,6 +56,7 @@ namespace VisionInference::Detail
 
 	[[nodiscard]] bool CheckCuda(cudaError_t status, const char* operation) noexcept;
 
+	// GPU 메모리 관리 클래스
 	class DeviceBuffer final
 	{
 	public:
@@ -125,6 +126,7 @@ namespace VisionInference::Detail
 		int m_deviceId = -1;
 	};
 
+	// TensorRT 모델이 요구하는 텐서 정보와 해당 데이터를 저장하는 메모리를 함께 관리하는 클래스
 	class TensorBuffer final
 	{
 	public:
@@ -299,19 +301,20 @@ namespace VisionInference::Detail
 
 		DeviceBuffer m_device; // 최대 Batch를 담는 연속된 GPU 메모리
 	};
-	// GPU 전처리에 사용할 원본 BGR 이미지 저장소
+
+	// GPU 전처리를 수행하기 전에 원본 이미지를 GPU에 저장하는 공간
 	struct InputSlot
 	{
 		DeviceBuffer m_image;          // 원본 BGR 이미지 GPU 메모리
 		CudaEvent m_uploaded;          // H2D 복사가 완료되는 지점
 		CudaEvent m_consumed;          // GPU 전처리가 원본 이미지 사용을 완료하는 지점
-		int m_width = 0;               // 	업로드한 이미지 너비
-		int m_height = 0;              // 	업로드한 이미지 높이
+		int m_width = 0;               // 업로드한 이미지 너비
+		int m_height = 0;              // 업로드한 이미지 높이
 		std::size_t m_strideBytes = 0; // GPU에 패딩 없이 저장한 한 행의 크기
 		[[nodiscard]] bool CreateEvents(int deviceId) noexcept;
 	};
 
-	// TensorRTResources가 소유하고 Task는 한 이미지의 처리 동안만 빌린다.
+	// GPU 후처리가 끝난 최종 결과를 저장하는 공간
 	struct OutputSlot
 	{
 		DeviceBuffer m_buffer;  // GPU 후처리 최종 결과 데이터

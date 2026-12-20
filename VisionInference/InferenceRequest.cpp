@@ -35,6 +35,7 @@ namespace VisionInference::Detail
 			if (segmentation)
 			{
 				const auto pixelCount = bytes / 3;
+
 				// 이 슬롯에 준비된 클래스 맵 저장 한도를 넘는 요청은 거부한다.
 				if (m_segmentationPixelLimit == 0 || pixelCount > m_segmentationPixelLimit)
 				{

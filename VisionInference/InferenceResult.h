@@ -60,8 +60,7 @@ namespace VisionInference
 		[[nodiscard]] VI_API Status GetStatus() const noexcept;
 		[[nodiscard]] VI_API std::size_t BatchSize() const noexcept;
 
-		[[nodiscard]] VI_API std::span<const ClassificationScore> Classification(
-		    std::size_t imageIndex = 0) const noexcept;
+		[[nodiscard]] VI_API std::span<const ClassificationScore> Classification(std::size_t imageIndex = 0) const noexcept;
 		[[nodiscard]] VI_API std::span<const DetectionBox> Detection(std::size_t imageIndex = 0) const noexcept;
 		[[nodiscard]] VI_API SegmentationMap Segmentation(std::size_t imageIndex = 0) const noexcept;
 

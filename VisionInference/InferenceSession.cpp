@@ -13,7 +13,6 @@ namespace VisionInference
 	{
 	}
 
-	// Impl 소멸자가 worker 종료와 모델 자원 정리를 담당한다.
 	InferenceSession::~InferenceSession() noexcept = default;
 
 	Status InferenceSession::Open(const std::filesystem::path& enginePath, const ModelOptions& options) noexcept
@@ -31,11 +30,8 @@ namespace VisionInference
 		return Inference(std::span<const cv::Mat>{ &image, 1 }, options);
 	}
 
-	InferenceResult InferenceSession::Inference(
-	    std::span<const cv::Mat> images,
-	    const InferenceOptions& options) noexcept
+	InferenceResult InferenceSession::Inference(std::span<const cv::Mat> images, const InferenceOptions& options) noexcept
 	{
-		// 단일 요청과 Batch 요청 모두 같은 큐와 접수 한도를 사용한다.
 		return InferenceAsync(images, options).GetResult();
 	}
 
@@ -44,9 +40,7 @@ namespace VisionInference
 		return InferenceAsync(std::span<const cv::Mat>{ &image, 1 }, options);
 	}
 
-	RequestToken InferenceSession::InferenceAsync(
-	    std::span<const cv::Mat> images,
-	    const InferenceOptions& options) noexcept
+	RequestToken InferenceSession::InferenceAsync(std::span<const cv::Mat> images, const InferenceOptions& options) noexcept
 	{
 		return m_impl->InferenceAsync(images, options);
 	}

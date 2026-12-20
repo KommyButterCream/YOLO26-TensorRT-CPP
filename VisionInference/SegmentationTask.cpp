@@ -284,6 +284,7 @@ namespace VisionInference::Detail
 	{
 		if (m_gpu)
 		{
+			// GPU 후처리를 사용한 경우 이 경로를 따른다.
 			// Download의 목적지 배열은 stream 동기화 후에만 읽는다.
 			const Status optionStatus = ValidateOptions(options);
 
@@ -310,6 +311,7 @@ namespace VisionInference::Detail
 			return Status::Ok;
 		}
 
+		// CPU 후처리를 사용한 경우 이 경로를 따른다.
 		result.Clear();
 
 		const Status optionStatus = ValidateOptions(options);

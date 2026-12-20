@@ -216,6 +216,7 @@ namespace VisionInference::Detail
 		LetterboxInfo info;
 
 		// GPU 경로의 좌표는 이미 원본 이미지 기준으로 복원되어 있다.
+		// CalculateLetterbox 는 CPU 경로에서만 수행
 		if (!useGpuPostprocess &&
 			!CalculateLetterbox(sourceSize.width, sourceSize.height, info, m_targetWidth, m_targetHeight))
 		{
@@ -231,6 +232,7 @@ namespace VisionInference::Detail
 
 			if (useGpuPostprocess)
 			{
+				// GPU 후처리를 수행한 경우에는 이 경로가 수행된다.
 				const float score = row[DetectionColumn::Score];
 				if (score == DetectionOutput::RejectedScore)
 				{
@@ -247,6 +249,7 @@ namespace VisionInference::Detail
 				continue;
 			}
 
+			// 여기 for, if 는 CPU 경로에서만 수행
 			for (std::size_t field = 0; field < DetectionColumn::Count; ++field)
 			{
 				if (!std::isfinite(row[field]))
@@ -274,6 +277,8 @@ namespace VisionInference::Detail
 
 				if (useGpuPostprocess)
 				{
+					// GPU 후처리를 수행한 경우에는 이 경로가 수행된다.
+
 					if (score == DetectionOutput::RejectedScore)
 					{
 						continue;
@@ -295,6 +300,8 @@ namespace VisionInference::Detail
 				}
 				else
 				{
+					// CPU 후처리를 수행한 경우에는 이 경로가 수행된다.
+
 					if (score < detection->threshold)
 					{
 						continue;
