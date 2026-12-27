@@ -1,121 +1,148 @@
-# VisionInference
+# YOLO26-TensorRT-CPP
 
-Windows C++20에서 TensorRT 엔진을 실행하는 비전 검사 DLL입니다. OpenCV 이미지 한 장 또는 배치를 받아 **분류(CLS), 객체 검출(OBJ), 인스턴스 분할(SEG)** 결과를 반환합니다.
+**English** · [한국어](README.ko.md)
 
-RTX 4060에서 YOLO26n-SEG를 실행했을 때, 여러 옵션을 함께 최적화한 설정은 기본 설정 대비 **5.50배**의 처리량을 기록했습니다. 같은 엔진과 배치에서 전송 파이프라인만 변경하면 **464 → 656 FPS(+41.3%)**였습니다. 두 비교의 기준은 아래에 각각 정리했습니다.
+`VisionInference` is a Windows C++20 DLL for running YOLO26 TensorRT engines. Pass a single BGR image or a batch of OpenCV `cv::Mat` objects to get **classification scores (CLS), object detections (OBJ) or a segmentation class map (SEG)**. The solution, DLL and C++ namespace all use the name `VisionInference`.
 
-[전체 최적화](#전체-최적화-효과) · [Multi-Stream](#multi-stream-적용-효과) · [측정 환경](#측정-환경과-방법) · [구조와 사용법](#구조와-사용법) · [빌드](#빌드-및-실행) · [C++ 예제](#c-앱에서-dll-사용하기) · [비동기와 배치](#비동기와-배치-추론) · [SEG 연속 처리](#seg-고정-배치와-overlaptransfer)
+On an RTX 4060, the fastest tested YOLO26n-SEG configuration processed **5.50×** as many images per second as the baseline. With the engine and batch size held constant, switching the transfer pipeline raised throughput from **464 to 656 FPS (+41.3%)**.
 
-## 전체 최적화 효과
+[Throughput](#throughput) · [Multi-stream inference](#multi-stream-inference) · [Methodology](#benchmark-methodology) · [API](#architecture-and-api) · [Build](#build-and-runtime-setup) · [C++ examples](#c-examples) · [Async and batch inference](#async-and-batch-inference) · [SEG pipeline](#fixed-batch-seg-with-overlaptransfer)
 
-![FHD 비동기 처리량 비교. CLS 3.20배, OBJ 2.77배, SEG 5.50배](assets/benchmark-throughput.svg)
+## Throughput
 
-원본 1920×1080 이미지로 최대 8개 요청을 유지했습니다. FPS는 전처리, 메모리 전송, TensorRT 실행, 후처리와 결과 회수를 모두 포함한 **초당 처리 이미지 수**입니다.
+![FHD asynchronous throughput gains of 3.20× for CLS, 2.77× for OBJ and 5.50× for SEG](assets/benchmark-throughput.svg)
 
-- **공통 기준**은 FP32 엔진, Dynamic Batch 1, CPU 전처리·후처리, Pageable, CUDA Graph OFF, Sequential입니다.
-- **모델별 최고 처리량**은 측정한 FHD 비동기 조합 중 3회 중앙값이 가장 높은 설정입니다. 모두 내부 FP16 엔진, FP32 입출력, Fixed Batch, Pinned, CUDA Graph ON을 사용했습니다.
+The benchmark kept up to eight requests in flight with 1920×1080 source images. FPS measures **images processed per second**, including preprocessing, memory transfers, TensorRT execution, postprocessing and result retrieval.
 
-| 모델 | Batch | 전처리 / 후처리 | PipelineMode | 기준 → 최고 FPS | 증가율 | 장당 시간 감소 |
+- **Baseline** — FP32 engine, dynamic batch size 1, CPU preprocessing and postprocessing, pageable host memory, CUDA Graph disabled and `Sequential` execution.
+- **Best configuration per task** — The highest median throughput over three runs among the asynchronous FHD configurations tested. All three used FP16 internally, FP32 inputs and outputs, a fixed batch size, pinned host memory and CUDA Graph.
+
+| Task | Batch | Pre / post | PipelineMode | Baseline → best FPS | Gain | Less time per image |
 |---|---:|---|---|---:|---:|---:|
 | CLS | 8 | CPU / CPU | Sequential | 1,126 → **3,600** | +219.6% | 68.7% |
 | OBJ | 4 | GPU / GPU | Sequential | 321 → **890** | +177.1% | 63.9% |
 | SEG | 4 | GPU / GPU | OverlapTransfer | 119 → **656** | +450.0% | 81.8% |
 
-**처리량과 응답시간은 다르게 움직였습니다.** CLS와 OBJ는 한 번에 처리하는 장수가 늘면서 장당 시간은 줄었지만, 제출한 요청의 결과를 받기까지 걸린 시간은 길어졌습니다.
+**Throughput and request latency moved in different directions for CLS and OBJ.** Larger batches reduced the average time per image, but callers waited longer for a submitted request to complete.
 
-| 모델 | 장당 처리 시간(ms) | 배치당 평균 처리 간격(ms) | 요청 지연 P95(ms) |
+| Task | Time per image (ms) | Mean batch interval (ms) | P95 request latency (ms) |
 |---|---:|---:|---:|
 | CLS | 0.89 → 0.28 | 0.89 → 2.22 | 7.62 → 18.90 |
 | OBJ | 3.11 → 1.12 | 3.11 → 4.49 | 25.46 → 36.44 |
 | SEG | 8.39 → 1.52 | 8.39 → 6.10 | 68.80 → 49.63 |
 
-CLS는 CPU 전처리가 유리했습니다. FP16·Batch 8·Graph ON에서 FHD 원본을 GPU로 전송하는 데 배치당 4.03ms가 걸렸습니다. CPU에서 224×224로 전처리한 뒤 텐서를 전송하면 두 단계의 합이 1.51ms였습니다.
+CPU preprocessing was faster for CLS. At FP16, batch 8 and CUDA Graph enabled, uploading the original FHD images took 4.03 ms per batch. Resizing and preprocessing on the CPU to 224×224 and transferring the resulting tensors took 1.51 ms in total.
 
-## Multi-Stream 적용 효과
+## Multi-stream inference
 
-![SEG에서 단일 스트림으로 순차 처리하는 방식과 입력·연산·출력 스트림을 중첩하는 방식의 개념도](assets/pipeline.svg)
+![Sequential execution and overlapping upload, inference and download streams for SEG](assets/pipeline.svg)
 
-한 Worker가 세 CUDA 스트림에 작업을 등록합니다. 현재 요청을 처리하는 동안 다음 요청의 원본을 업로드하고 이전 요청의 클래스 맵을 다운로드합니다. CUDA Event로 스트림 간 실행 순서를 맞추고, 두 개의 출력 슬롯을 번갈아 사용해 다운로드 중인 결과를 보호합니다.
+One worker schedules work on three CUDA streams. While the GPU processes the current request, the next input uploads and the previous class map downloads. CUDA events order work across streams. Two alternating output slots prevent the next result from overwriting a download in progress.
 
-### 동일 조건에서 PipelineMode 비교
+### Comparing pipeline modes
 
-**YOLO26n-SEG · FHD · FP16 · Fixed Batch · CUDA 전후처리 · Pinned · Graph ON · 비동기 최대 8요청**을 유지하고 각 배치에서 `Sequential`과 `OverlapTransfer`를 비교했습니다.
+Each row compares `Sequential` and `OverlapTransfer` for YOLO26n-SEG with FHD input, FP16, fixed batch size, CUDA preprocessing and postprocessing, pinned memory, CUDA Graph enabled and up to eight asynchronous requests in flight.
 
-![배치별 SEG 처리량 증가율과 Batch 4에서 TensorRT 실행 사이 간격 47.6% 감소](assets/benchmark-multistream.svg)
+![SEG throughput by batch size and a 47.6% reduction in the gap between TensorRT executions at batch 4](assets/benchmark-multistream.svg)
 
-| Batch | Sequential FPS | OverlapTransfer FPS | 처리량 증가율 |
+| Batch | Sequential FPS | OverlapTransfer FPS | Throughput gain |
 |---:|---:|---:|---:|
 | 1 | 371 | 506 | +36.3% |
 | 2 | 432 | 600 | +38.7% |
 | **4** | **464** | **656** | **+41.3%** |
 | 8 | 448 | 624 | +39.2% |
 
-Batch 4에서 TensorRT 실행 구간은 3.02 → 3.16ms였습니다. **한 추론이 끝나고 다음 추론이 시작될 때까지의 간격**이 짧아지면서 전체 처리량이 늘었습니다. 이 간격에는 GPU 전후처리도 포함됩니다.
+At batch 4, TensorRT execution time went from 3.02 to 3.16 ms. Throughput improved because **the gap between the end of one inference and the start of the next** shrank. That gap includes GPU preprocessing and postprocessing.
 
-| Batch 4 측정 항목 | Sequential | OverlapTransfer | 변화 |
+| Batch 4 metric | Sequential | OverlapTransfer | Change |
 |---|---:|---:|---:|
-| TensorRT 실행 사이 간격 | 6.009 ms | 3.151 ms | −47.6% |
-| 배치당 평균 처리 간격 | 8.617 ms | 6.100 ms | −29.2% |
-| 요청 지연 P95 | 69.76 ms | 49.63 ms | −28.9% |
-| GPU 사용률 | 93% | 99% | +6%p |
+| Gap between TensorRT executions | 6.009 ms | 3.151 ms | −47.6% |
+| Mean batch interval | 8.617 ms | 6.100 ms | −29.2% |
+| P95 request latency | 69.76 ms | 49.63 ms | −28.9% |
+| GPU utilization | 93% | 99% | +6 percentage points |
 
-### 해상도와 실행 조건을 바꾼 결과
+### Results across resolutions and execution settings
 
-- 원본 해상도 5종 × 정밀도 2종 × 배치 4종 × Graph ON/OFF의 **비동기 80쌍 모두 처리량이 증가**했습니다. 증가율 중앙값은 **25.8%**였고, 최대 **53.9%**는 UHD·FP32·Batch 1·Graph ON에서 측정했습니다.
-- 동기 호출 80쌍의 증가율 중앙값은 **4.7%**였습니다. 한 요청이 끝나야 다음 요청을 제출하므로 요청 간 전송 중첩 기회가 줄어듭니다.
-- 동기·비동기 160쌍에서 조건별로 별도 동기 요청의 첫 번째 클래스 맵을 저장해 비교했고, 모든 쌍의 표본이 바이트 단위로 일치했습니다.
-- 현재 `OverlapTransfer`는 SEG의 CUDA 전후처리와 Pinned 조합에서 지원합니다. 이 모드에서 활성화되는 SEG 결과 버퍼의 Pinned 등록도 측정에 포함했습니다. H2D와 D2H 각각의 기여도는 분리하지 않았습니다.
+- Throughput improved in **all 80 asynchronous comparisons** across five source resolutions, two precisions, four batch sizes and two CUDA Graph settings. The median gain was **25.8%**. The largest was **53.9%** at UHD, FP32, batch 1 with CUDA Graph enabled.
+- The median gain across 80 synchronous comparisons was **4.7%**. Waiting for each result before submitting the next request limits transfer overlap.
+- For each of the 160 synchronous and asynchronous comparisons, the first class map from a separate synchronous request was saved for each configuration. All paired samples matched byte for byte.
+- `OverlapTransfer` currently requires SEG, CUDA preprocessing and postprocessing, and pinned host memory. Measurements include the pinned registration of SEG output buffers enabled by this mode. Upload and download contributions were not measured separately.
 
-## 측정 환경과 방법
+## Benchmark methodology
 
-| 항목 | 조건 |
+| Item | Configuration |
 |---|---|
-| 시스템 | AMD Ryzen 7 9800X3D · GeForce RTX 4060 · 드라이버 610.88 |
-| 소프트웨어 | Windows x64 Release · CUDA 13.5 · TensorRT 11.5.0.63 · OpenCV 5.1.0 |
-| 모델 입력 | YOLO26n CLS 224×224, OBJ·SEG 640×640 · FP32 입출력 |
-| 원본 이미지 | 640×640, 1024×1024, 1920×1080, 2560×1440, 3840×2160 |
-| 요청 | 동기 1개 또는 비동기 최대 8개 · 요청 풀 10슬롯 |
-| 측정 규모 | 868조건 · 2,604회 · 2,328,289요청 · 7,078,712장 처리 |
+| Hardware | AMD Ryzen 7 9800X3D · GeForce RTX 4060 · driver 610.88 |
+| Software | Windows x64 Release · CUDA 13.5 · TensorRT 11.5.0.63 · OpenCV 5.1.0 |
+| Model input | YOLO26n CLS 224×224, OBJ and SEG 640×640 · FP32 input and output |
+| Source resolutions | 640×640, 1024×1024, 1920×1080, 2560×1440, 3840×2160 |
+| Requests | One synchronous or up to eight asynchronous requests · 10 request pool slots |
+| Coverage | 868 configurations · 2,604 runs · 2,328,289 requests · 7,078,712 images |
 
-조건별로 100회 워밍업 후 1,000요청 또는 10초 중 먼저 도달한 시점에 접수를 종료하고 남은 결과를 회수했습니다. 표에는 3회 중앙값을 표시했고, 개선율은 반올림 전 수치로 계산했습니다. 전체 경과 시간을 완료 이미지 수로 나누면 장당 시간, 완료 요청 수로 나누면 배치당 평균 처리 간격입니다. P95는 큐 대기를 포함한 요청 제출부터 결과 회수까지의 95백분위수입니다.
+Each configuration ran 100 warm-up iterations. Submissions stopped after 1,000 requests or 10 seconds, whichever came first, and all remaining results were collected. Tables report medians of three runs. Gains use unrounded values. Elapsed time divided by completed images gives time per image. Dividing by completed requests gives the mean batch interval. P95 measures the 95th percentile from submission through result retrieval, including queue time.
 
-본 측정은 메모리에 준비한 동일한 `bus.jpg`를 배치와 요청에서 반복 참조했습니다. 파일 로딩, 모델 Open, 카메라 취득 및 외부 결과 복사는 제외했습니다. 구간별 시간은 별도 실행에서 CUDA Event 및 CPU 타이머로 측정했습니다. 실제 장면과 검출 후보 수에 따라 성능이 달라지며, 표본 비교는 모델 정확도 평가를 대체하지 않습니다.
+All requests and batches reused the same `bus.jpg` in memory. Timings exclude file loading, model opening, camera acquisition and copying results into external buffers. Stage timings came from separate runs using CUDA events and CPU timers. Performance varies with scene content and detection count. The byte comparisons check sample consistency only and do not measure model accuracy.
 
-## 구조와 사용법
+## Architecture and API
 
-![세션별 Worker, 요청 큐, RequestPool, 토큰과 TensorRT 실행 자원의 관계](assets/architecture.svg)
+![Session worker, request queue, pool, tokens and TensorRT resources](assets/architecture.svg)
 
-- [InferenceSession](VisionInference/InferenceSession.h) 하나가 모델 하나와 Worker 하나를 관리합니다. `Open()`으로 TensorRT 엔진을 열고 `Close()`로 접수를 중단한 뒤 기존 요청을 처리하고 자원을 정리합니다.
-- `Inference()`와 `InferenceAsync()`는 BGR8 `cv::Mat` 한 장 또는 배치를 받습니다. 비동기 요청은 [RequestToken](VisionInference/RequestToken.h)의 `GetResult()`로 결과를 받습니다. **호출자는 요청이 완료될 때까지 원본 픽셀을 유지하고 변경하지 않아야 합니다.**
-- [InferenceResult](VisionInference/InferenceResult.h)는 분류 점수, 검출 박스 또는 원본 크기의 8비트 클래스 맵을 제공합니다. 결과를 참조하는 동안 결과 객체를 유지합니다. 토큰과 결과가 보유한 마지막 요청 참조가 해제되면 풀 슬롯을 재사용합니다.
-- [ModelOptions](VisionInference/InferenceOptions.h)에서 전후처리 방식, 배치, CUDA Graph와 파이프라인을 설정합니다. GPU 전처리는 세 모델 모두, GPU 후처리는 OBJ와 SEG에서 지원합니다. CUDA Graph는 실행 배치 크기가 고정된 경우에 사용합니다.
+- Each [InferenceSession](VisionInference/InferenceSession.h) owns one model and one worker. `Open()` loads the TensorRT engine. `Close()` stops accepting requests, drains existing work and releases resources.
+- `Inference()` and `InferenceAsync()` accept one BGR8 `cv::Mat` or a batch. For asynchronous work, call `GetResult()` on the [RequestToken](VisionInference/RequestToken.h). **Keep the input pixels alive and unchanged until the request completes.**
+- [InferenceResult](VisionInference/InferenceResult.h) exposes classification scores, bounding boxes or an 8-bit class map at the original resolution. Keep the result alive while reading its data. A pool slot becomes reusable when the last request reference held by tokens and results is released.
+- [ModelOptions](VisionInference/InferenceOptions.h) configures preprocessing, postprocessing, batching, CUDA Graph and the pipeline. GPU preprocessing supports all three tasks. GPU postprocessing supports OBJ and SEG. Use CUDA Graph with a fixed execution batch size.
 
-## 빌드 및 실행
+## Build and runtime setup
 
-1. Windows x64에서 Visual Studio 2026의 C++ 데스크톱 개발 도구, Windows SDK, MSVC v145 및 CUDA 빌드 통합을 설치합니다.
-2. [PropertySheets](VisionInference/PropertySheets)의 `CUDA.props`, `TensorRT.props`, `OpenCV.props`에서 SDK 경로와 버전을 확인합니다. [프로젝트](VisionInference/VisionInference.vcxproj)의 CUDA 코드 생성 기본값은 `compute_89,sm_89`입니다.
-3. [VisionInference.sln](VisionInference.sln)을 열고 x64 Debug(`/MDd`) 또는 Release(`/MD`)로 빌드합니다. 기본 출력 위치는 `x64/Debug/` 또는 `x64/Release/`입니다.
-4. C++ 호출 프로젝트에서 공개 헤더와 `VisionInference.lib`를 연결하고 DLL과 SDK 런타임을 로드할 수 있도록 경로를 설정합니다. 호출 프로젝트에는 `VISIONINFERENCE_EXPORTS`를 정의하지 않습니다.
+### Requirements
 
-솔루션은 DLL 프로젝트로 구성됩니다. 모델 가중치, 변환된 TensorRT 엔진, 테스트 이미지와 외부 SDK 바이너리는 저장소에 포함하지 않습니다.
+Install Visual Studio 2026 with **Desktop development with C++**, MSVC v145, the Windows SDK and CUDA 13.5 Visual Studio integration. The [project](VisionInference/VisionInference.vcxproj) imports `CUDA 13.5.props` and `CUDA 13.5.targets` and targets `compute_89,sm_89` by default. Check the code generation settings for your GPU.
 
-## C++ 앱에서 DLL 사용하기
+| SDK used for testing | MSBuild property | Expected under the SDK root |
+|---|---|---|
+| [CUDA Toolkit 13.5](https://developer.nvidia.com/cuda-toolkit-archive) | [ViCudaRoot](VisionInference/PropertySheets/CUDA.props) | `include`, `lib/x64/cudart.lib`, `bin/x64/cudart64_13.dll` |
+| [TensorRT 11.5.0.63](https://developer.nvidia.com/tensorrt/download) | [ViTensorRTRoot](VisionInference/PropertySheets/TensorRT.props) | `include`, `lib/nvinfer_11.lib`, `bin/nvinfer_11.dll` |
+| [OpenCV 5.1.0](https://opencv.org/releases/) | [ViOpenCVRoot](VisionInference/PropertySheets/OpenCV.props) | `build/include`, `build/x64/vc16/lib`, `build/x64/vc16/bin` |
 
-아래 예제는 각각 독립적인 `main.cpp`입니다. 모델별로 하나를 선택해 실행합니다. 실제 앱에서는 모델을 한 번 열고 여러 프레임에 대해 `Inference()`를 반복한 뒤 종료할 때 `Close()`를 호출합니다.
+### Build the DLL
 
-| 호출 프로젝트 설정 | Release x64 예시 |
+Open **Developer PowerShell for VS 2026** at the repository root. Replace the sample paths with your SDK directories. If `CUDA_PATH_V13_5` is missing, set `ViCudaRoot` to your CUDA 13.5 installation directly. These variables override the machine-specific defaults for this terminal session.
+
+```powershell
+$env:ViCudaRoot = $env:CUDA_PATH_V13_5
+$env:ViTensorRTRoot = 'C:\SDKs\TensorRT-11.5.0.63'
+$env:ViOpenCVRoot = 'C:\SDKs\opencv-5.1.0'
+
+$env:PATH = "$env:ViCudaRoot\bin\x64;$env:ViTensorRTRoot\bin;$env:ViOpenCVRoot\build\x64\vc16\bin;$env:PATH"
+
+msbuild VisionInference.sln /p:Configuration=Release /p:Platform=x64 /p:PreferredToolArchitecture=x64
+```
+
+The [solution](VisionInference.sln) builds `x64/Release/VisionInference.dll` and its import library `VisionInference.lib`. For Debug, use `/p:Configuration=Debug`, the `x64/Debug` output, `/MDd` and `opencv_world510d.lib`. To use the IDE, open the solution from the configured terminal in a new Visual Studio process.
+
+If library filenames differ, check `ViTensorRTMajorVersion` (default `11`) and `ViOpenCVVersion` (default `510`). The caller must not define `VISIONINFERENCE_EXPORTS`.
+
+### Prepare an engine
+
+Supply a compatible serialized TensorRT `.engine` file for the task and batch range in the example. The solution builds the library only. Model weights, engine files, sample images and SDK binaries are not included. Start with the single-image CLS example below, then try batching or asynchronous submission.
+
+## C++ examples
+
+Each example is a standalone `main.cpp`. Choose the one matching your model. In an application, open the model once, call `Inference()` for successive frames and call `Close()` when finished.
+
+| Application setting | Release x64 example |
 |---|---|
-| 언어 표준 / 런타임 | C++20 · `/MD` · DLL과 호환되는 MSVC 및 OpenCV 버전 |
-| 추가 포함 디렉터리 | 저장소의 `VisionInference/`와 OpenCV의 `build/include` |
-| 추가 라이브러리 디렉터리 | 저장소의 `x64/Release/`와 OpenCV의 `build/x64/vc16/lib` |
-| 추가 종속성 | `VisionInference.lib`, `opencv_world510.lib` (OpenCV 5.1.0 기준) |
-| 실행 환경 | `VisionInference.dll`을 앱 실행 파일 옆에 두고 OpenCV, TensorRT, CUDA 런타임 DLL 경로를 `PATH`에 추가 |
+| Language and runtime | C++20 · `/MD` · MSVC and OpenCV versions compatible with the DLL |
+| Additional include directories | The repository’s `VisionInference/` directory and OpenCV’s `build/include` |
+| Additional library directories | The repository’s `x64/Release/` and OpenCV’s `build/x64/vc16/lib` |
+| Linker inputs | `VisionInference.lib` and `opencv_world510.lib` for OpenCV 5.1.0 |
+| Runtime | Place `VisionInference.dll` next to the executable and add the OpenCV, TensorRT and CUDA runtime DLL directories to `PATH`. |
 
-작업 디렉터리에 `data/bus.jpg`와 해당 모델의 `.engine` 파일을 준비하거나 예제의 경로를 변경합니다. 현재 예제는 한 번에 한 장을 처리하며 실패 시 [Status](VisionInference/InferenceTypes.h) 값을 출력합니다.
+Place `data/bus.jpg` and the corresponding `models/*.engine` under the working directory or change the paths in the example. The first three examples process one image at a time and print a [Status](VisionInference/InferenceTypes.h) code on inference errors.
 
-### CLS · 이미지 분류
+### CLS · Image classification
 
-점수가 0.01 이상인 후보 중 가장 높은 점수와 클래스 ID를 출력합니다. 조건을 통과한 후보가 없을 수도 있습니다.
+Print the top score and class ID among candidates scoring at least 0.01. The result can be empty.
 
 ```cpp
 #include "InferenceSession.h"
@@ -173,9 +200,9 @@ int main()
 }
 ```
 
-### OBJ · 객체 검출
+### OBJ · Object detection
 
-NMS-Free 엔진을 사용해 GPU 전처리와 후처리를 수행합니다. 반환 좌표는 원본 이미지 기준이므로 앱에서 Letterbox 보정을 다시 할 필요가 없습니다.
+Use an NMS-free engine with GPU preprocessing and postprocessing. Boxes are already in source image coordinates. Do not undo letterboxing a second time.
 
 ```cpp
 #include "InferenceSession.h"
@@ -238,9 +265,9 @@ int main()
 }
 ```
 
-### SEG · 클래스 맵 저장
+### SEG · Save a class map
 
-원본 크기의 8비트 단일 채널 PNG를 저장합니다. 픽셀 값 0은 배경이고 나머지는 클래스 ID에 1을 더한 값입니다. 라벨 값을 그대로 저장하므로 일반 뷰어에서는 어둡게 보일 수 있습니다.
+Save a single-channel 8-bit PNG at the original resolution. Pixel value 0 means background. Other values equal the class ID plus one. Raw labels may look dark in an image viewer. Set `segmentationClassCount` to your trained class count (80 for COCO) and size `segmentationMaxPixels` for the largest source image. Copy each row into application-owned memory before releasing the result.
 
 ```cpp
 #include "InferenceSession.h"
@@ -265,8 +292,8 @@ int main()
 	model.taskKind = VI::TaskKind::Segmentation;
 	model.preprocessBackend = VI::ProcessingBackend::Cuda;
 	model.postprocessBackend = VI::ProcessingBackend::Cuda;
-	model.segmentationClassCount = 80; // COCO 기준이며 커스텀 모델은 학습한 클래스 수로 변경한다.
-	model.segmentationMaxPixels = image.total(); // 여러 크기를 받을 때는 가장 큰 원본의 픽셀 수를 지정한다.
+	model.segmentationClassCount = 80;
+	model.segmentationMaxPixels = image.total();
 
 	VI::InferenceSession session;
 	const auto status = session.Open("models/yolo26n-seg-fp32.engine", model);
@@ -295,7 +322,6 @@ int main()
 		return 1;
 	}
 
-	// 결과 객체가 소멸해도 사용할 수 있도록 앱 소유 메모리에 행 단위로 복사한다.
 	cv::Mat labels(map.height, map.width, CV_8UC1);
 	for (int y = 0; y < map.height; ++y)
 	{
@@ -311,13 +337,13 @@ int main()
 }
 ```
 
-## 비동기와 배치 추론
+## Async and batch inference
 
-**배치 크기**는 한 요청에 담는 이미지 수이고 **동시 요청 수**는 결과를 기다리지 않고 접수해 두는 요청 수입니다. 아래 예제도 각각 독립적인 `main.cpp`입니다.
+**Batch size** counts images per request. **Concurrency** counts submitted requests whose results are still pending. Each example below is also a standalone `main.cpp`.
 
-### CLS 비동기 추론
+### Asynchronous CLS inference
 
-`InferenceAsync()`가 반환한 토큰으로 접수 성공 여부를 확인하고 `GetResult()`로 실행 결과를 받습니다. `WaitFor()`는 선택 사항입니다. 제한 시간이 지나도 요청은 계속되므로 **완료 전에 입력 버퍼를 수정하거나 해제하지 마세요.**
+Check the token returned by `InferenceAsync()` for submission status, then use `GetResult()` for the execution result. `WaitFor()` is optional. A timeout leaves the request running. **Do not change or release the input buffer until completion.**
 
 ```cpp
 #include "InferenceSession.h"
@@ -363,11 +389,10 @@ int main()
 
 	if (token.WaitFor(std::chrono::milliseconds{ 1 }) == VI::WaitStatus::Timeout)
 	{
-		// 타임아웃 이후에도 Worker가 image를 읽을 수 있다.
+
 		std::puts("Still processing");
 	}
 
-	// 아직 완료되지 않았다면 여기서 기다린다.
 	const auto result = token.GetResult();
 	if (result.GetStatus() != VI::Status::Ok)
 	{
@@ -391,9 +416,9 @@ int main()
 }
 ```
 
-### OBJ 동적 배치 추론
+### Dynamic batching for OBJ
 
-Batch 1~8을 지원하는 엔진에 세 장을 한 번에 전달합니다. `maxBatchSize`는 세션의 상한이며 실제 배치 크기는 전달한 배열의 길이입니다. `Detection(i)`는 입력 배열의 i번째 이미지에 대응합니다. 같은 방식으로 CLS는 `Classification(i)`, SEG는 `Segmentation(i)`를 사용합니다.
+Submit three images to an engine that supports batches of 1–8. This example also reads `data/dog.jpg` and `data/fruits.jpg`. `maxBatchSize` sets the session limit. The array length determines the actual batch size. `Detection(i)` returns detections for image `i`. Use `Classification(i)` or `Segmentation(i)` for the other tasks.
 
 ```cpp
 #include "InferenceSession.h"
@@ -463,13 +488,13 @@ int main()
 }
 ```
 
-### SEG 고정 배치와 OverlapTransfer
+### Fixed batch SEG with OverlapTransfer
 
-[FHD 벤치마크](#multi-stream-적용-효과)에서 가장 높은 SEG 처리량을 기록한 설정입니다. FP16 엔진을 **Batch 4로 고정**하고 CUDA Graph와 전송 중첩을 사용합니다. 요청 8개를 먼저 채운 뒤 가장 오래된 결과를 하나 회수할 때마다 새 요청을 접수합니다. 마지막에는 남은 결과까지 모두 회수합니다.
+This example uses the fastest SEG configuration in the [FHD benchmark](#multi-stream-inference). It fixes the execution batch size at **4** with an FP16 engine, CUDA Graph and overlapping transfers. It fills the queue with eight requests, submits one replacement whenever the oldest result is collected, then drains the remaining results.
 
-- 예제는 FHD로 변환한 동일 이미지를 읽기 전용으로 반복 사용합니다. 실제 카메라 앱에서는 최대 **8요청 × 4장 = 32장**의 입력이 동시에 사용될 수 있습니다. 각 프레임의 메모리는 해당 요청이 완료될 때까지 유지합니다.
-- `maxPendingRequests = 8`은 대기와 실행을 합친 한도입니다. `requestCapacity = 10`은 완료 직후 Worker가 참조를 정리하는 동안에도 다음 요청을 받을 수 있도록 여유 슬롯을 둔 벤치마크 설정입니다.
-- 고정 배치에는 매번 정확히 4장을 전달합니다. 입력 수가 가변적이라면 위의 동적 배치 방식과 `useCudaGraph = false`를 사용합니다.
+- The example repeatedly reads the same resized FHD image. A live camera app may have **8 requests × 4 images = 32 images** in use at once. Keep each frame alive until its request completes. Declare the input buffers before the session so they outlive it on an early return. Match `segmentationClassCount` to your model.
+- `maxPendingRequests = 8` includes queued and executing requests. `requestCapacity = 10` leaves spare pool slots so the next request can be accepted while the worker releases references after completion.
+- Submit exactly four images for every fixed batch. For variable input counts, use dynamic batching as above with `useCudaGraph = false`.
 
 ```cpp
 #include "InferenceSession.h"
@@ -496,7 +521,6 @@ int main()
 		return 1;
 	}
 
-	// 세션보다 먼저 선언해 오류로 조기 반환하더라도 세션 종료까지 원본을 유지한다.
 	cv::Mat frame;
 	cv::resize(source, frame, cv::Size(1920, 1080));
 	std::array<cv::Mat, batchSize> images;
@@ -506,7 +530,7 @@ int main()
 	model.taskKind = VI::TaskKind::Segmentation;
 	model.preprocessBackend = VI::ProcessingBackend::Cuda;
 	model.postprocessBackend = VI::ProcessingBackend::Cuda;
-	model.segmentationClassCount = 80; // COCO 기준이며 커스텀 모델은 학습한 클래스 수로 변경한다.
+	model.segmentationClassCount = 80;
 	model.segmentationMaxPixels = frame.total();
 	model.batchMode = VI::BatchMode::Fixed;
 	model.maxBatchSize = batchSize;
@@ -534,7 +558,7 @@ int main()
 	std::size_t completed = 0;
 	while (completed < requestCount)
 	{
-		// 먼저 큐를 채우고 이후에는 회수한 요청 수만큼 보충한다.
+
 		while (submitted < requestCount && submitted - completed < depth)
 		{
 			auto& token = tokens[submitted % depth];
@@ -565,10 +589,8 @@ int main()
 				return 1;
 			}
 
-			// 여기서 map.pixels를 처리한다. 나중에 사용할 데이터는 별도로 복사한다.
 		}
 
-		// 토큰을 비우고 반복이 끝나면 result도 소멸해 슬롯을 반환할 수 있다.
 		oldest = {};
 		++completed;
 	}
@@ -579,4 +601,10 @@ int main()
 }
 ```
 
-이 예제는 요청과 결과 회수 흐름을 보여주기 위해 클래스 맵 크기만 확인합니다. 토큰이나 결과를 계속 보관하면 풀 슬롯이 반환되지 않아 `ResourceExhausted`가 발생할 수 있습니다. 파일 저장이나 화면 출력이 필요하면 필요한 데이터만 복사해 별도로 처리합니다.
+This example checks only class map dimensions to demonstrate submission and retrieval. Holding on to tokens or results can exhaust the pool and return `ResourceExhausted`. If you need to save or display results later, copy the required data and process it separately. The loop clears each token after use and lets the corresponding result go out of scope.
+
+## License
+
+The original code in this repository is available under the [MIT License](LICENSE.txt). NVIDIA SDKs, OpenCV, models and datasets remain subject to their respective terms.
+
+Copyright (c) 2026 RYLYNN
