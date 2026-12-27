@@ -2,6 +2,15 @@
 
 [English](README.md) · **한국어**
 
+![C++20](https://img.shields.io/badge/C%2B%2B20-00599C?style=flat-square&logo=cplusplus&logoColor=white)
+![YOLO26](https://img.shields.io/badge/YOLO26-111F68?style=flat-square)
+![TensorRT 11.5](https://img.shields.io/badge/TensorRT%2011.5-547B0C?style=flat-square&logo=nvidia&logoColor=white)
+![CUDA 13.5](https://img.shields.io/badge/CUDA%2013.5-547B0C?style=flat-square&logo=nvidia&logoColor=white)
+![OpenCV 5.1](https://img.shields.io/badge/OpenCV%205.1-512BD4?style=flat-square&logo=opencv&logoColor=white)
+![Multi-Stream](https://img.shields.io/badge/Multi--Stream-07689F?style=flat-square)
+![CUDA Graphs](https://img.shields.io/badge/CUDA%20Graphs-547B0C?style=flat-square&logo=nvidia&logoColor=white)
+[![MIT License](https://img.shields.io/badge/License-MIT-238636?style=flat-square)](LICENSE.txt)
+
 `VisionInference`는 Windows C++20 환경에서 YOLO26 TensorRT 엔진을 실행하는 DLL입니다. OpenCV `cv::Mat` 형식의 BGR 이미지 한 장 또는 배치를 입력하면 **분류 점수(CLS), 객체 검출 박스(OBJ), 분할 클래스 맵(SEG)**을 반환합니다. 솔루션과 DLL, C++ 네임스페이스 이름은 모두 `VisionInference`입니다.
 
 RTX 4060에서 YOLO26n-SEG를 실행했을 때, 여러 옵션을 함께 최적화한 설정은 기본 설정 대비 **5.50배**의 처리량을 기록했습니다. 같은 엔진과 배치에서 전송 파이프라인만 변경하면 **464 → 656 FPS(+41.3%)**였습니다. 두 비교의 기준은 아래에 각각 정리했습니다.

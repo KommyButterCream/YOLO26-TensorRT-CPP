@@ -2,6 +2,15 @@
 
 **English** · [한국어](README.ko.md)
 
+![C++20](https://img.shields.io/badge/C%2B%2B20-00599C?style=flat-square&logo=cplusplus&logoColor=white)
+![YOLO26](https://img.shields.io/badge/YOLO26-111F68?style=flat-square)
+![TensorRT 11.5](https://img.shields.io/badge/TensorRT%2011.5-547B0C?style=flat-square&logo=nvidia&logoColor=white)
+![CUDA 13.5](https://img.shields.io/badge/CUDA%2013.5-547B0C?style=flat-square&logo=nvidia&logoColor=white)
+![OpenCV 5.1](https://img.shields.io/badge/OpenCV%205.1-512BD4?style=flat-square&logo=opencv&logoColor=white)
+![Multi-Stream](https://img.shields.io/badge/Multi--Stream-07689F?style=flat-square)
+![CUDA Graphs](https://img.shields.io/badge/CUDA%20Graphs-547B0C?style=flat-square&logo=nvidia&logoColor=white)
+[![MIT License](https://img.shields.io/badge/License-MIT-238636?style=flat-square)](LICENSE.txt)
+
 `VisionInference` is a Windows C++20 DLL for running YOLO26 TensorRT engines. Pass a single BGR image or a batch of OpenCV `cv::Mat` objects to get **classification scores (CLS), object detections (OBJ) or a segmentation class map (SEG)**. The solution, DLL and C++ namespace all use the name `VisionInference`.
 
 On an RTX 4060, the fastest tested YOLO26n-SEG configuration processed **5.50×** as many images per second as the baseline. With the engine and batch size held constant, switching the transfer pipeline raised throughput from **464 to 656 FPS (+41.3%)**.
