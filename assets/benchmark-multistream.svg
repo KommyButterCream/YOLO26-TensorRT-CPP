@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="518" viewBox="0 0 1120 518" role="img" aria-labelledby="title desc" font-family="Segoe UI,Arial,sans-serif"><title id="title">SEG throughput and inference gap</title><desc id="desc">FHD   /   FP16   /   GPU pre + post   /   Pinned   /   Graph ON   /   Async depth 8</desc>
+<rect x="0" y="0" width="1120" height="518" rx="16" fill="#ffffff" stroke="#d7dfe9" stroke-width="2"/>
+<text x="40" y="40" font-size="16" fill="#305e99" text-anchor="start" font-weight="700">VISIONINFERENCE    /    03   /   PIPELINE MODE ONLY</text>
+<text x="40" y="86" font-size="35" fill="#17283e" text-anchor="start" font-weight="700">SEG throughput and inference gap</text>
+<text x="40" y="119" font-size="19" fill="#52647a" text-anchor="start" font-weight="500">FHD   /   FP16   /   GPU pre + post   /   Pinned   /   Graph ON   /   Async depth 8</text>
+<rect x="733" y="149" width="347" height="333" rx="12" fill="#f0f4f9"/>
+<rect x="40" y="158" width="16" height="16" rx="3" fill="#94a5b9"/>
+<text x="65" y="173" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">Sequential</text>
+<rect x="228" y="158" width="16" height="16" rx="3" fill="#305e99"/>
+<text x="253" y="173" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">OverlapTransfer</text>
+<text x="40" y="239" font-size="22" fill="#17283e" text-anchor="start" font-weight="700">B1</text>
+<rect x="100" y="209" width="236.3018190909091" height="19" rx="6" fill="#94a5b9"/>
+<text x="345.30181909090913" y="225" font-size="17" fill="#17283e" text-anchor="start" font-weight="500">371</text>
+<rect x="100" y="234" width="322.1797472727273" height="19" rx="6" fill="#305e99"/>
+<text x="431.1797472727273" y="250" font-size="17" fill="#17283e" text-anchor="start" font-weight="500">506</text>
+<text x="693" y="239" font-size="22" fill="#305e99" text-anchor="end" font-weight="700">+36.3%</text>
+<text x="40" y="308" font-size="22" fill="#17283e" text-anchor="start" font-weight="700">B2</text>
+<rect x="100" y="278" width="275.1229472727273" height="19" rx="6" fill="#94a5b9"/>
+<text x="384.1229472727273" y="294" font-size="17" fill="#17283e" text-anchor="start" font-weight="500">432</text>
+<rect x="100" y="303" width="381.68047272727273" height="19" rx="6" fill="#305e99"/>
+<text x="490.68047272727273" y="319" font-size="17" fill="#17283e" text-anchor="start" font-weight="500">600</text>
+<text x="693" y="308" font-size="22" fill="#305e99" text-anchor="end" font-weight="700">+38.7%</text>
+<text x="40" y="377" font-size="22" fill="#17283e" text-anchor="start" font-weight="700">B4</text>
+<rect x="100" y="347" width="295.40457545454547" height="19" rx="6" fill="#94a5b9"/>
+<text x="404.40457545454547" y="363" font-size="17" fill="#17283e" text-anchor="start" font-weight="500">464</text>
+<rect x="100" y="372" width="417.3066481818182" height="19" rx="6" fill="#305e99"/>
+<text x="526.3066481818182" y="388" font-size="17" fill="#17283e" text-anchor="start" font-weight="500">656</text>
+<text x="693" y="377" font-size="22" fill="#305e99" text-anchor="end" font-weight="700">+41.3%</text>
+<text x="40" y="446" font-size="22" fill="#17283e" text-anchor="start" font-weight="700">B8</text>
+<rect x="100" y="416" width="285.2057218181818" height="19" rx="6" fill="#94a5b9"/>
+<text x="394.2057218181818" y="432" font-size="17" fill="#17283e" text-anchor="start" font-weight="500">448</text>
+<rect x="100" y="441" width="396.9581063636363" height="19" rx="6" fill="#305e99"/>
+<text x="505.9581063636363" y="457" font-size="17" fill="#17283e" text-anchor="start" font-weight="500">624</text>
+<text x="693" y="446" font-size="22" fill="#305e99" text-anchor="end" font-weight="700">+39.2%</text>
+<text x="760" y="188" font-size="18" fill="#315782" text-anchor="start" font-weight="700">B4  /  INFERENCE GAP</text>
+<text x="760" y="250" font-size="46" fill="#17283e" text-anchor="start" font-weight="700">−47.6%</text>
+<text x="760" y="301" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">Sequential</text>
+<text x="1053" y="301" font-size="18" fill="#536780" text-anchor="end" font-weight="700">6.009 ms</text>
+<rect x="760" y="313" width="287.0" height="17" rx="6" fill="#94a5b9"/>
+<text x="760" y="377" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">OverlapTransfer</text>
+<text x="1053" y="377" font-size="18" fill="#305e99" text-anchor="end" font-weight="700">3.151 ms</text>
+<rect x="760" y="389" width="150.47053517108623" height="17" rx="6" fill="#305e99"/>
+<text x="760" y="453" font-size="18" fill="#52647a" text-anchor="start" font-weight="500">End of TRT to next TRT start</text>
+<text x="40" y="501" font-size="16" fill="#52647a" text-anchor="start" font-weight="500">FPS  /  Same scale across batch sizes</text>
+</svg>

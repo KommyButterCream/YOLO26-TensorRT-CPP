@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="533" viewBox="0 0 1120 533" role="img" aria-labelledby="title desc" font-family="Segoe UI,Arial,sans-serif"><title id="title">Throughput by model</title><desc id="desc">RTX 4060   /   1920 × 1080 source   /   YOLO26n   /   Up to 8 in-flight requests</desc>
+<rect x="0" y="0" width="1120" height="533" rx="16" fill="#ffffff" stroke="#d7dfe9" stroke-width="2"/>
+<text x="40" y="40" font-size="16" fill="#305e99" text-anchor="start" font-weight="700">VISIONINFERENCE    /    01   /   COMBINED OPTIMIZATIONS</text>
+<text x="40" y="86" font-size="35" fill="#17283e" text-anchor="start" font-weight="700">Throughput by model</text>
+<text x="40" y="119" font-size="19" fill="#52647a" text-anchor="start" font-weight="500">RTX 4060   /   1920 × 1080 source   /   YOLO26n   /   Up to 8 in-flight requests</text>
+<rect x="40" y="148" width="17" height="17" rx="3" fill="#94a5b9"/>
+<text x="66" y="163" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">Baseline · FP32, B1</text>
+<rect x="300" y="148" width="17" height="17" rx="3" fill="#305e99"/>
+<text x="326" y="163" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">Best measured · FP16, fixed batch, Graph ON</text>
+<text x="40" y="229" font-size="27" fill="#17283e" text-anchor="start" font-weight="700">CLS</text>
+<text x="40" y="256" font-size="17" fill="#52647a" text-anchor="start" font-weight="500">B1 → B8</text>
+<rect x="180" y="202" width="193.97883211165453" height="24" rx="6" fill="#94a5b9"/>
+<text x="384.9788321116545" y="221" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">1,126 FPS</text>
+<rect x="180" y="237" width="620.0" height="24" rx="6" fill="#305e99"/>
+<text x="811.0" y="256" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">3,600 FPS</text>
+<text x="1080" y="244" font-size="35" fill="#305e99" text-anchor="end" font-weight="700">3.20×</text>
+<text x="40" y="325" font-size="27" fill="#17283e" text-anchor="start" font-weight="700">OBJ</text>
+<text x="40" y="352" font-size="17" fill="#52647a" text-anchor="start" font-weight="500">B1 → B4</text>
+<rect x="180" y="298" width="223.78513770820746" height="24" rx="6" fill="#94a5b9"/>
+<text x="414.78513770820746" y="317" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">321 FPS</text>
+<rect x="180" y="333" width="620.0" height="24" rx="6" fill="#305e99"/>
+<text x="811.0" y="352" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">890 FPS</text>
+<text x="1080" y="340" font-size="35" fill="#305e99" text-anchor="end" font-weight="700">2.77×</text>
+<text x="40" y="421" font-size="27" fill="#17283e" text-anchor="start" font-weight="700">SEG</text>
+<text x="40" y="448" font-size="17" fill="#52647a" text-anchor="start" font-weight="500">B1 → B4</text>
+<rect x="180" y="394" width="112.73597007134799" height="24" rx="6" fill="#94a5b9"/>
+<text x="303.735970071348" y="413" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">119 FPS</text>
+<rect x="180" y="429" width="620.0" height="24" rx="6" fill="#305e99"/>
+<text x="811.0" y="448" font-size="18" fill="#17283e" text-anchor="start" font-weight="500">656 FPS</text>
+<text x="1080" y="436" font-size="35" fill="#305e99" text-anchor="end" font-weight="700">5.50×</text>
+<text x="40" y="507" font-size="18" fill="#52647a" text-anchor="start" font-weight="500">Each row is scaled to its own peak. Gains include precision, batch, processing and pipeline changes.</text>
+</svg>

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="536" viewBox="0 0 1120 536" role="img" aria-labelledby="title desc" font-family="Segoe UI,Arial,sans-serif"><title id="title">Sequential vs. overlapped transfers</title><desc id="desc">SEG  /  Illustrative schedule for three requests, not a measured trace</desc>
+<rect x="0" y="0" width="1120" height="536" rx="16" fill="#ffffff" stroke="#d7dfe9" stroke-width="2"/>
+<text x="40" y="40" font-size="16" fill="#305e99" text-anchor="start" font-weight="700">VISIONINFERENCE    /    02   /   STREAM SCHEDULING</text>
+<text x="40" y="86" font-size="35" fill="#17283e" text-anchor="start" font-weight="700">Sequential vs. overlapped transfers</text>
+<text x="40" y="119" font-size="19" fill="#52647a" text-anchor="start" font-weight="500">SEG  /  Illustrative schedule for three requests, not a measured trace</text>
+<text x="40" y="166" font-size="22" fill="#17283e" text-anchor="start" font-weight="700">Sequential</text>
+<rect x="202" y="182" width="62" height="42" rx="4" fill="#cce1f8"/>
+<text x="233.0" y="209" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">H2D</text>
+<rect x="267" y="182" width="157" height="42" rx="4" fill="#d2e9e3"/>
+<text x="345.5" y="209" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">A · Compute</text>
+<rect x="427" y="182" width="62" height="42" rx="4" fill="#f7e4c9"/>
+<text x="458.0" y="209" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">D2H</text>
+<rect x="492" y="182" width="62" height="42" rx="4" fill="#cce1f8"/>
+<text x="523.0" y="209" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">H2D</text>
+<rect x="557" y="182" width="157" height="42" rx="4" fill="#d2e9e3"/>
+<text x="635.5" y="209" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">B · Compute</text>
+<rect x="717" y="182" width="62" height="42" rx="4" fill="#f7e4c9"/>
+<text x="748.0" y="209" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">D2H</text>
+<rect x="782" y="182" width="62" height="42" rx="4" fill="#cce1f8"/>
+<text x="813.0" y="209" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">H2D</text>
+<rect x="847" y="182" width="157" height="42" rx="4" fill="#d2e9e3"/>
+<text x="925.5" y="209" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">C · Compute</text>
+<rect x="1007" y="182" width="62" height="42" rx="4" fill="#f7e4c9"/>
+<text x="1038.0" y="209" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">D2H</text>
+<text x="40" y="278" font-size="22" fill="#17283e" text-anchor="start" font-weight="700">OverlapTransfer</text>
+<text x="40" y="325" font-size="19" fill="#52647a" text-anchor="start" font-weight="500">Input</text>
+<text x="40" y="383" font-size="19" fill="#52647a" text-anchor="start" font-weight="500">Compute</text>
+<text x="40" y="441" font-size="19" fill="#52647a" text-anchor="start" font-weight="500">Output</text>
+<rect x="202" y="298" width="77" height="42" rx="4" fill="#cce1f8"/>
+<text x="240.5" y="325" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">A H2D</text>
+<rect x="282" y="356" width="203" height="42" rx="4" fill="#d2e9e3"/>
+<text x="383.5" y="383" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">A · Compute</text>
+<rect x="488" y="414" width="77" height="42" rx="4" fill="#f7e4c9"/>
+<text x="526.5" y="441" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">A D2H</text>
+<path d="M281 340 L281 355" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M281 355 l6 -10 l-12 0 Z" fill="#94a5b9"/>
+<path d="M487 398 L487 413" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M487 413 l6 -10 l-12 0 Z" fill="#94a5b9"/>
+<rect x="408" y="298" width="77" height="42" rx="4" fill="#cce1f8"/>
+<text x="446.5" y="325" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">B H2D</text>
+<rect x="488" y="356" width="203" height="42" rx="4" fill="#d2e9e3"/>
+<text x="589.5" y="383" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">B · Compute</text>
+<rect x="694" y="414" width="77" height="42" rx="4" fill="#f7e4c9"/>
+<text x="732.5" y="441" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">B D2H</text>
+<path d="M487 340 L487 355" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M487 355 l6 -10 l-12 0 Z" fill="#94a5b9"/>
+<path d="M693 398 L693 413" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M693 413 l6 -10 l-12 0 Z" fill="#94a5b9"/>
+<rect x="614" y="298" width="77" height="42" rx="4" fill="#cce1f8"/>
+<text x="652.5" y="325" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">C H2D</text>
+<rect x="694" y="356" width="203" height="42" rx="4" fill="#d2e9e3"/>
+<text x="795.5" y="383" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">C · Compute</text>
+<rect x="900" y="414" width="77" height="42" rx="4" fill="#f7e4c9"/>
+<text x="938.5" y="441" font-size="17" fill="#192e47" text-anchor="middle" font-weight="700">C D2H</text>
+<path d="M693 340 L693 355" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M693 355 l6 -10 l-12 0 Z" fill="#94a5b9"/>
+<path d="M899 398 L899 413" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M899 413 l6 -10 l-12 0 Z" fill="#94a5b9"/>
+<text x="40" y="505" font-size="19" fill="#52647a" text-anchor="start" font-weight="500">Compute = GPU preprocessing + TensorRT + GPU postprocessing. CUDA events guard slot reuse.</text>
+</svg>

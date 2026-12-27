@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="502" viewBox="0 0 1120 502" role="img" aria-labelledby="title desc" font-family="Segoe UI,Arial,sans-serif"><title id="title">One session, one model, one worker</title><desc id="desc">C++ API  /  Request flow and buffer ownership</desc>
+<rect x="0" y="0" width="1120" height="502" rx="16" fill="#ffffff" stroke="#d7dfe9" stroke-width="2"/>
+<text x="40" y="40" font-size="16" fill="#305e99" text-anchor="start" font-weight="700">VISIONINFERENCE    /    ARCHITECTURE</text>
+<text x="40" y="86" font-size="35" fill="#17283e" text-anchor="start" font-weight="700">One session, one model, one worker</text>
+<text x="40" y="119" font-size="19" fill="#52647a" text-anchor="start" font-weight="500">C++ API  /  Request flow and buffer ownership</text>
+<rect x="40" y="156" width="320" height="90" rx="6" fill="#f0f4f9"/>
+<text x="200" y="192" font-size="24" fill="#17283e" text-anchor="middle" font-weight="700">InferenceSession</text>
+<text x="200" y="223" font-size="19" fill="#52647a" text-anchor="middle" font-weight="500">InferenceAsync()</text>
+<rect x="400" y="156" width="320" height="90" rx="6" fill="#f0f4f9"/>
+<text x="560" y="192" font-size="24" fill="#17283e" text-anchor="middle" font-weight="700">Ring queue</text>
+<text x="560" y="223" font-size="19" fill="#52647a" text-anchor="middle" font-weight="500">Pending requests</text>
+<rect x="760" y="156" width="320" height="90" rx="6" fill="#f0f4f9"/>
+<text x="920" y="192" font-size="24" fill="#17283e" text-anchor="middle" font-weight="700">WorkerLoop</text>
+<text x="920" y="223" font-size="19" fill="#52647a" text-anchor="middle" font-weight="500">InferenceInstance</text>
+<path d="M360 201 L398 201" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M398 201 l-10 6 l0 -12 Z" fill="#94a5b9"/>
+<path d="M720 201 L758 201" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M758 201 l-10 6 l0 -12 Z" fill="#94a5b9"/>
+<rect x="40" y="313" width="320" height="88" rx="6" fill="#f0f4f9"/>
+<text x="200" y="349" font-size="22" fill="#305e99" text-anchor="middle" font-weight="700">RequestToken</text>
+<text x="200" y="379" font-size="18" fill="#17283e" text-anchor="middle" font-weight="500">GetResult()</text>
+<rect x="400" y="313" width="320" height="88" rx="6" fill="#f0f4f9"/>
+<text x="560" y="349" font-size="22" fill="#305e99" text-anchor="middle" font-weight="700">RequestPool</text>
+<text x="560" y="379" font-size="18" fill="#17283e" text-anchor="middle" font-weight="500">Input views + result storage</text>
+<rect x="760" y="313" width="320" height="88" rx="6" fill="#f0f4f9"/>
+<text x="920" y="349" font-size="22" fill="#305e99" text-anchor="middle" font-weight="700">TensorRTResources</text>
+<text x="920" y="379" font-size="18" fill="#17283e" text-anchor="middle" font-weight="500">Tensors, slots, streams</text>
+<path d="M200 246 L200 311" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M200 311 l6 -10 l-12 0 Z" fill="#94a5b9"/>
+<path d="M560 246 L560 311" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M560 311 l6 -10 l-12 0 Z" fill="#94a5b9"/>
+<path d="M920 246 L920 311" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M920 311 l6 -10 l-12 0 Z" fill="#94a5b9"/>
+<path d="M360 357 L398 357" stroke="#94a5b9" stroke-width="2.5"/>
+<path d="M398 357 l-10 6 l0 -12 Z" fill="#94a5b9"/>
+<text x="40" y="448" font-size="20" fill="#17283e" text-anchor="start" font-weight="500">Token and result share the request. The last reference returns the slot to the pool.</text>
+<text x="40" y="478" font-size="19" fill="#52647a" text-anchor="start" font-weight="500">The caller keeps input pixels valid and unchanged until completion.</text>
+</svg>
