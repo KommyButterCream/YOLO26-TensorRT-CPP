@@ -69,6 +69,7 @@ namespace VisionInference::Detail
 		std::size_t m_pending = 0;
 
 		// 치명적인 GPU 오류 이후에는 재Open까지 신규 접수를 거부한다.
+		bool m_enableGpuTiming = false;
 		bool m_failed = false;
 		bool m_accepting = false;
 		bool m_stopping = false;

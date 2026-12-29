@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="596" viewBox="0 0 1120 596" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">CPU vs GPU preprocessing and postprocessing</title>
+<desc id="desc">CLS CPU → CPU 1162.5 FPS. CLS GPU → CPU 851.0 FPS. OBJ CPU → CPU 322.1 FPS. OBJ CPU → GPU 323.7 FPS. OBJ GPU → CPU 360.0 FPS. OBJ GPU → GPU 359.6 FPS. SEG CPU → CPU 119.7 FPS. SEG CPU → GPU 219.3 FPS. SEG GPU → CPU 122.3 FPS. SEG GPU → GPU 234.7 FPS</desc>
+<rect x="1" y="1" width="1118" height="594" rx="16" fill="#fff" stroke="#d7dfe9" stroke-width="2"/>
+<text x="40" y="40" font-size="16" font-weight="700" fill="#305e99" text-anchor="start">VISIONINFERENCE    /    05    /    END-TO-END THROUGHPUT</text>
+<text x="1080" y="40" font-size="16" font-weight="700" fill="#52647a" text-anchor="end">IMAGES / SECOND</text>
+<text x="40" y="86" font-size="35" font-weight="700" fill="#17283e" text-anchor="start">CPU vs GPU preprocessing and postprocessing</text>
+<text x="40" y="120" font-size="19" font-weight="500" fill="#52647a" text-anchor="start">Dynamic batch 1   /   FP32   /   CUDA Graph OFF   /   Labels show PRE → POST</text>
+<text x="40" y="179" font-size="24" font-weight="700" fill="#17283e" text-anchor="start">CLS</text>
+<text x="366" y="179" font-size="23" font-weight="700" fill="#a94b1c" text-anchor="end">-26.8%</text>
+<text x="40" y="218" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">CPU → CPU</text>
+<text x="366" y="218" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">1,162.5</text>
+<rect x="40" y="230" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="40" y="230" width="326.0" height="15" fill="#94a5b9" rx="5"/>
+<text x="40" y="286" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">GPU → CPU</text>
+<text x="366" y="286" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">851.0</text>
+<rect x="40" y="298" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="40" y="298" width="238.65" height="15" fill="#07877a" rx="5"/>
+<text x="40" y="380" font-size="18" font-weight="500" fill="#52647a" text-anchor="start">CLS uses CPU postprocessing.</text>
+<text x="394" y="179" font-size="24" font-weight="700" fill="#17283e" text-anchor="start">OBJ</text>
+<text x="720" y="179" font-size="23" font-weight="700" fill="#007768" text-anchor="end">+11.7%</text>
+<text x="394" y="218" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">CPU → CPU</text>
+<text x="720" y="218" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">322.1</text>
+<rect x="394" y="230" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="394" y="230" width="291.64" height="15" fill="#94a5b9" rx="5"/>
+<text x="394" y="286" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">CPU → GPU</text>
+<text x="720" y="286" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">323.7</text>
+<rect x="394" y="298" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="394" y="298" width="293.11" height="15" fill="#497bb5" rx="5"/>
+<text x="394" y="354" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">GPU → CPU</text>
+<text x="720" y="354" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">360.0</text>
+<rect x="394" y="366" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="394" y="366" width="326.0" height="15" fill="#497bb5" rx="5"/>
+<text x="394" y="422" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">GPU → GPU</text>
+<text x="720" y="422" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">359.6</text>
+<rect x="394" y="434" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="394" y="434" width="325.62" height="15" fill="#07877a" rx="5"/>
+<text x="748" y="179" font-size="24" font-weight="700" fill="#17283e" text-anchor="start">SEG</text>
+<text x="1074" y="179" font-size="23" font-weight="700" fill="#007768" text-anchor="end">+96.1%</text>
+<text x="748" y="218" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">CPU → CPU</text>
+<text x="1074" y="218" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">119.7</text>
+<rect x="748" y="230" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="748" y="230" width="166.25" height="15" fill="#94a5b9" rx="5"/>
+<text x="748" y="286" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">CPU → GPU</text>
+<text x="1074" y="286" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">219.3</text>
+<rect x="748" y="298" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="748" y="298" width="304.56" height="15" fill="#497bb5" rx="5"/>
+<text x="748" y="354" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">GPU → CPU</text>
+<text x="1074" y="354" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">122.3</text>
+<rect x="748" y="366" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="748" y="366" width="169.8" height="15" fill="#497bb5" rx="5"/>
+<text x="748" y="422" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">GPU → GPU</text>
+<text x="1074" y="422" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">234.7</text>
+<rect x="748" y="434" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="748" y="434" width="326.0" height="15" fill="#07877a" rx="5"/>
+<path d="M40 505H1080" stroke="#d7dfe9"/>
+<text x="40" y="541" font-size="19" font-weight="600" fill="#17283e" text-anchor="start">RTX 4060   /   YOLO26n   /   1920 × 1080   /   Pinned   /   Sequential   /   Async depth 8</text>
+<text x="40" y="573" font-size="18" font-weight="500" fill="#52647a" text-anchor="start">Median of 3 runs. Bars scale within each task. Percentages compare the last row with the first.</text>
+</svg>

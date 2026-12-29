@@ -57,6 +57,7 @@ namespace VisionInference::Detail
 
 		try
 		{
+			m_enableGpuTiming = options.enableGpuTiming;
 			const Status openStatus = m_instance.Open(enginePath, options);
 
 			if (openStatus != Status::Ok)
@@ -357,6 +358,7 @@ namespace VisionInference::Detail
 
 			// 현재 추론 결과를 저장할 공간
 			const auto results = request->Results();
+			auto* timing = m_enableGpuTiming ? &request->m_timing : nullptr;
 
 			// 다음에 추론할 이미지 목록
 			const auto nextImages = nextRequest ? nextRequest->Images() : std::span<const cv::Mat>{};
@@ -367,7 +369,7 @@ namespace VisionInference::Detail
 				// 이미지 복사, 전처리, 추론, 후처리 및 결과 복사를 Inference 함수 안에서 모두 수행.
 				const auto status =
 					failed ? Status::ExecutionFailed
-				           : m_instance.Inference(images, request->m_options, results, nullptr, nextImages);
+				           : m_instance.Inference(images, request->m_options, results, timing, nextImages);
 
 				// 인퍼런스 완료 후 해당 Request 를 Complete 시켜 Token 소유자가 결과를 받아갈 수 있도록 한다.
 				CompleteRequest(*request, status);
@@ -382,7 +384,7 @@ namespace VisionInference::Detail
 			// 현재 요청 추론 등록
 			Status status = failed
 			                    ? Status::ExecutionFailed
-			                    : m_instance.BeginInference(images, request->m_options, results, nullptr, nextImages);
+			                    : m_instance.BeginInference(images, request->m_options, results, timing, nextImages);
 
 			// 이전 요청 다운로드 완료 처리
 			if (downloadingRequest)
@@ -396,7 +398,7 @@ namespace VisionInference::Detail
 			{
 				status = m_instance.HasExecutionFailed()
 				             ? Status::ExecutionFailed
-				             : m_instance.QueueDownload(images, request->m_options, results, nullptr);
+				             : m_instance.QueueDownload(images, request->m_options, results, timing);
 			}
 
 			if (status != Status::Ok)
@@ -451,7 +453,8 @@ namespace VisionInference::Detail
 	{
 		const auto images = request.Images();
 		const auto results = request.Results();
-		const auto status = m_instance.CompleteDownload(images, request.m_options, results, nullptr);
+		auto* timing = m_enableGpuTiming ? &request.m_timing : nullptr;
+		const auto status = m_instance.CompleteDownload(images, request.m_options, results, timing);
 		CompleteRequest(request, status);
 	}
 }

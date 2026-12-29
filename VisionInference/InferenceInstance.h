@@ -17,19 +17,7 @@ namespace VisionInference::Detail
 	class InferenceInterface;
 	struct OutputSlot;
 
-	// CUDA ElapsedTime 측정 결과
-	struct GpuTiming
-	{
-		// 측정 OFF 또는 측정값이 유효하지 않은 경우 false다.
-		bool m_valid = false;
-
-		float m_hostToDeviceMs = 0.0f;
-		float m_preprocessMs = 0.0f;
-		float m_inferenceMs = 0.0f;
-		// CPU 후보 수집과 정렬을 제외한 GPU 후처리 구간.
-		float m_postprocessMs = 0.0f;
-		float m_deviceToHostMs = 0.0f;
-	};
+	using ::VisionInference::GpuTiming;
 
 	class InferenceInstance final
 	{
@@ -106,7 +94,8 @@ namespace VisionInference::Detail
 			const cv::Mat& image,
 			std::size_t slotIndex,
 			std::size_t imageIndex,
-			bool measure) noexcept;
+			bool measure,
+			bool prefetch = false) noexcept;
 
 		// 현재 추론의 실행을 등록한 이후 다음 요청의 이미지를 미리 GPU로 전송
 		[[nodiscard]] Status Prefetch(std::span<const cv::Mat> nextImages) noexcept;

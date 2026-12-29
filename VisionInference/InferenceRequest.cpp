@@ -116,6 +116,7 @@ namespace VisionInference::Detail
 			result.Clear();
 		}
 
+		m_timing = {};
 		m_batchSize = 0;
 		m_options = {};
 

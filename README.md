@@ -13,9 +13,21 @@
 
 `VisionInference` is a Windows C++20 DLL for running YOLO26 TensorRT engines. Pass a single BGR image or a batch of OpenCV `cv::Mat` objects to get **classification scores (CLS), object detections (OBJ) or a segmentation class map (SEG)**. The solution, DLL and C++ namespace all use the name `VisionInference`.
 
-On an RTX 4060, the fastest tested YOLO26n-SEG configuration processed **5.50×** as many images per second as the baseline. With the engine and batch size held constant, switching the transfer pipeline raised throughput from **464 to 656 FPS (+41.3%)**.
+[Build](#build-and-runtime-setup) · [C++ examples](#c-examples) · [Async and batch inference](#async-and-batch-inference) · [API](#architecture-and-api) · [Methodology](#benchmark-methodology)
 
-[Throughput](#throughput) · [Multi-stream inference](#multi-stream-inference) · [Methodology](#benchmark-methodology) · [API](#architecture-and-api) · [Build](#build-and-runtime-setup) · [C++ examples](#c-examples) · [Async and batch inference](#async-and-batch-inference) · [SEG pipeline](#fixed-batch-seg-with-overlaptransfer)
+## Performance at a glance
+
+On an RTX 4060 with FHD source images, YOLO26n peaked at **3,600 FPS for classification, 890 FPS for detection and 656 FPS for segmentation**. Follow a comparison to see its chart and test conditions.
+
+| Throughput comparison | CLS | OBJ | SEG | Test conditions |
+|---|---:|---:|---:|---|
+| [Baseline → best per task](#throughput) | **3.20×** | **2.77×** | **5.50×** | Batch size and multiple settings changed |
+| [FP32 → FP16](#fp32-vs-fp16) | +21.7% | +44.3% | +39.7% | Fixed batch 1, Graph on |
+| [CPU → GPU processing](#cpu-vs-gpu-preprocessing-and-postprocessing) | −26.8% | +11.7% | +96.1% | FP32, dynamic batch 1, Graph off |
+| [CUDA Graph off → on](#cuda-graph-off-vs-on) | +29.2% | +29.2% | +20.6% | FP16, fixed batch 1 |
+| [Sequential → OverlapTransfer](#multi-stream-inference) | — | — | +41.3% | SEG only, FP16, fixed batch 4 |
+
+Each row uses its own baseline, so the gains are not additive. CLS kept postprocessing on the CPU and changed only preprocessing in the CPU/GPU comparison. **For latency-sensitive applications**, check the P95 request latency table below before choosing a batch size.
 
 ## Throughput
 
@@ -77,6 +89,32 @@ At batch 4, TensorRT execution time went from 3.02 to 3.16 ms. Throughput improv
 - For each of the 160 synchronous and asynchronous comparisons, the first class map from a separate synchronous request was saved for each configuration. All paired samples matched byte for byte.
 - `OverlapTransfer` currently requires SEG, CUDA preprocessing and postprocessing, and pinned host memory. Measurements include the pinned registration of SEG output buffers enabled by this mode. Upload and download contributions were not measured separately.
 
+## Throughput by setting
+
+All three comparisons used one FHD image per request, up to eight requests in flight, pinned host memory and `Sequential` execution. Bars scale independently for each task. Percentages compare the last row with the first.
+
+### FP32 vs FP16
+
+![FP16 increased throughput by 21.7% for CLS, 44.3% for OBJ and 39.7% for SEG](assets/benchmark-precision.svg)
+
+Both engines used fixed batch 1, CUDA Graph and FP32 input and output tensors. **OBJ gained the most at 44.3%** when internal precision changed to FP16.
+
+### CPU vs GPU preprocessing and postprocessing
+
+![Throughput by processing backend. CLS peaked with CPU preprocessing and SEG with both stages on the GPU](assets/benchmark-processing.svg)
+
+The FP32 dynamic batch engine ran one image per request with CUDA Graph off. Read each label as **preprocessing → postprocessing**.
+
+- **CLS** kept postprocessing on the CPU. Moving preprocessing to the GPU reduced throughput by 26.8%.
+- **OBJ** with GPU preprocessing delivered nearly identical throughput with CPU and GPU postprocessing, 360.0 and 359.6 FPS respectively.
+- **SEG** rose from 119.7 to 219.3 FPS with GPU postprocessing alone and reached 234.7 FPS with both stages on the GPU.
+
+### CUDA Graph off vs on
+
+![CUDA Graph increased throughput by 29.2% for CLS, 29.2% for OBJ and 20.6% for SEG](assets/benchmark-cuda-graph.svg)
+
+Only TensorRT execution was captured, using FP16 and fixed batch 1. Graph ON here is the same configuration as FP16 in the precision chart.
+
 ## Benchmark methodology
 
 | Item | Configuration |
@@ -100,6 +138,7 @@ All requests and batches reused the same `bus.jpg` in memory. Timings exclude fi
 - `Inference()` and `InferenceAsync()` accept one BGR8 `cv::Mat` or a batch. For asynchronous work, call `GetResult()` on the [RequestToken](VisionInference/RequestToken.h). **Keep the input pixels alive and unchanged until the request completes.**
 - [InferenceResult](VisionInference/InferenceResult.h) exposes classification scores, bounding boxes or an 8-bit class map at the original resolution. Keep the result alive while reading its data. A pool slot becomes reusable when the last request reference held by tokens and results is released.
 - [ModelOptions](VisionInference/InferenceOptions.h) configures preprocessing, postprocessing, batching, CUDA Graph and the pipeline. GPU preprocessing supports all three tasks. GPU postprocessing supports OBJ and SEG. Use CUDA Graph with a fixed execution batch size.
+- To measure GPU stages, set `ModelOptions::enableGpuTiming` to `true` before `Open()`. It defaults to `false`. When `InferenceResult::GetGpuTiming()` returns a value with `m_valid` set, it reports upload, preprocessing, inference, postprocessing and download times in milliseconds for the entire request.
 
 ## Build and runtime setup
 

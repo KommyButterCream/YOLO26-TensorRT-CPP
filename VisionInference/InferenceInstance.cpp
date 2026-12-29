@@ -61,13 +61,13 @@ namespace VisionInference::Detail
 	}
 
 #if VI_ENABLE_GPU_TIMING
-	static Status CreateTimingEvents(TensorRTResources& resources)
+	static Status CreateTimingEvents(const TensorRTResources& resources, TensorRTResources::TimingEvents& bank)
 	{
 		if (resources.m_preprocessBackend == ProcessingBackend::Cuda)
 		{
-			resources.m_timing.m_imageEvents =
+			bank.m_imageEvents =
 				std::vector<TensorRTResources::TimingEvents::ImageEvents>(resources.m_maxBatchSize);
-			for (auto& events : resources.m_timing.m_imageEvents)
+			for (auto& events : bank.m_imageEvents)
 			{
 				if (resources.m_useInputStream && (!events.m_uploadStart.Create(resources.m_deviceId) ||
 				                                   !events.m_preprocessStart.Create(resources.m_deviceId)))
@@ -82,9 +82,9 @@ namespace VisionInference::Detail
 		}
 
 		const bool gpuPostprocess = resources.m_postprocessBackend == ProcessingBackend::Cuda;
-		resources.m_timing.m_outputEvents =
+		bank.m_outputEvents =
 			std::vector<TensorRTResources::TimingEvents::OutputEvents>(gpuPostprocess ? resources.m_maxBatchSize : 1);
-		for (auto& events : resources.m_timing.m_outputEvents)
+		for (auto& events : bank.m_outputEvents)
 		{
 			if (!events.m_downloaded.Create(resources.m_deviceId) ||
 				(gpuPostprocess && !events.m_processed.Create(resources.m_deviceId)) ||
@@ -95,9 +95,9 @@ namespace VisionInference::Detail
 			}
 		}
 
-		if (!resources.m_timing.m_transferStart.Create(resources.m_deviceId) ||
-			!resources.m_timing.m_cpuInputReady.Create(resources.m_deviceId) ||
-			!resources.m_timing.m_inferenceFinished.Create(resources.m_deviceId))
+		if (!bank.m_transferStart.Create(resources.m_deviceId) ||
+			!bank.m_cpuInputReady.Create(resources.m_deviceId) ||
+			!bank.m_inferenceFinished.Create(resources.m_deviceId))
 		{
 			return Status::ResourcePreparationFailed;
 		}
@@ -107,17 +107,18 @@ namespace VisionInference::Detail
 
 	static bool CollectTiming(const TensorRTResources& resources, std::size_t batchSize, GpuTiming& measured) noexcept
 	{
+		const auto& bank = resources.m_timings[resources.m_downloadTiming];
 		const bool useGpuPreprocess = resources.m_preprocessBackend == ProcessingBackend::Cuda;
 		const bool useGpuPostprocess = resources.m_postprocessBackend == ProcessingBackend::Cuda;
 		const bool overlap = resources.m_useInputStream;
 		const bool perImageDownload = resources.m_outputSlotCount != 0;
 
-		const CudaEvent* inputReady = &resources.m_timing.m_transferStart;
+		const CudaEvent* inputReady = &bank.m_transferStart;
 		if (useGpuPreprocess)
 		{
 			for (std::size_t i = 0; i < batchSize; ++i)
 			{
-				const auto& events = resources.m_timing.m_imageEvents[i];
+				const auto& events = bank.m_imageEvents[i];
 				float uploadMs = 0.0f;
 				float preprocessMs = 0.0f;
 
@@ -138,23 +139,23 @@ namespace VisionInference::Detail
 		}
 		else
 		{
-			inputReady = &resources.m_timing.m_cpuInputReady;
-			if (!resources.m_timing.m_transferStart.ElapsedMilliseconds(*inputReady, measured.m_hostToDeviceMs))
+			inputReady = &bank.m_cpuInputReady;
+			if (!bank.m_transferStart.ElapsedMilliseconds(*inputReady, measured.m_hostToDeviceMs))
 			{
 				return false;
 			}
 		}
 
-		if (!inputReady->ElapsedMilliseconds(resources.m_timing.m_inferenceFinished, measured.m_inferenceMs))
+		if (!inputReady->ElapsedMilliseconds(bank.m_inferenceFinished, measured.m_inferenceMs))
 		{
 			return false;
 		}
 
-		const CudaEvent* start = &resources.m_timing.m_inferenceFinished;
+		const CudaEvent* start = &bank.m_inferenceFinished;
 		const std::size_t downloadCount = perImageDownload ? batchSize : 1;
 		for (std::size_t i = 0; i < downloadCount; ++i)
 		{
-			const auto& events = resources.m_timing.m_outputEvents[i];
+			const auto& events = bank.m_outputEvents[i];
 			float elapsed = 0.0f;
 			if (useGpuPostprocess)
 			{
@@ -248,6 +249,13 @@ namespace VisionInference::Detail
 
 			resources->m_preprocessBackend = options.preprocessBackend;
 			resources->m_postprocessBackend = options.postprocessBackend;
+			resources->m_enableGpuTiming = options.enableGpuTiming;
+#if !VI_ENABLE_GPU_TIMING
+			if (options.enableGpuTiming)
+			{
+				return Status::UnsupportedOption;
+			}
+#endif
 			resources->m_useCudaGraph = options.useCudaGraph;
 			resources->m_maxBatchSize = options.maxBatchSize;
 			resources->m_batchMode = options.batchMode;
@@ -467,6 +475,17 @@ namespace VisionInference::Detail
 		auto& resources = *m_resources;
 
 		// 정상 경로에서는 전처리 스트림의 uploaded.Wait()가 복사 완료를 보장한다.
+#if VI_ENABLE_GPU_TIMING
+		if (timing && !resources.m_enableGpuTiming)
+		{
+			return FinishWithError(Status::UnsupportedOption);
+		}
+
+		if (timing)
+		{
+			resources.m_currentTiming = resources.NextTiming();
+		}
+#endif
 		const auto prefetched = resources.m_prefetched;
 		resources.m_prefetched = {};
 
@@ -543,7 +562,7 @@ namespace VisionInference::Detail
 		}
 
 #if VI_ENABLE_GPU_TIMING
-		if (timing != nullptr && !resources.m_timing.m_transferStart.Record(resources.m_inferenceStream.Get()))
+		if (timing != nullptr && !resources.m_timings[resources.m_currentTiming].m_transferStart.Record(resources.m_inferenceStream.Get()))
 		{
 			return FinishWithError(Status::ExecutionFailed);
 		}
@@ -557,7 +576,7 @@ namespace VisionInference::Detail
 				const auto index = resources.m_nextInputSlot;
 
 				// GPU 전처리 전에 원본 이미지를 CPU에서 GPU로 복사
-				if (i >= prefetched.size() || timing != nullptr)
+				if (i >= prefetched.size())
 				{
 					const auto upload = Upload(images[i], index, i, timing != nullptr);
 
@@ -599,7 +618,7 @@ namespace VisionInference::Detail
 
 #if VI_ENABLE_GPU_TIMING
 		if (timing && !useGpuPreprocess &&
-			!resources.m_timing.m_cpuInputReady.Record(resources.m_inferenceStream.Get()))
+			!resources.m_timings[resources.m_currentTiming].m_cpuInputReady.Record(resources.m_inferenceStream.Get()))
 		{
 			return FinishWithError(Status::ExecutionFailed);
 		}
@@ -613,7 +632,7 @@ namespace VisionInference::Detail
 		}
 
 #if VI_ENABLE_GPU_TIMING
-		if (timing != nullptr && !resources.m_timing.m_inferenceFinished.Record(resources.m_inferenceStream.Get()))
+		if (timing != nullptr && !resources.m_timings[resources.m_currentTiming].m_inferenceFinished.Record(resources.m_inferenceStream.Get()))
 		{
 			return FinishWithError(Status::ExecutionFailed);
 		}
@@ -621,7 +640,7 @@ namespace VisionInference::Detail
 
 		// ----- [6] 다음 이미지 선행 업로드 ----- //
 
-		if (overlap && !timing && nextImages.size() <= resources.m_maxBatchSize)
+		if (overlap && nextImages.size() <= resources.m_maxBatchSize)
 		{
 			const auto status = Prefetch(nextImages);
 			if (status != Status::Ok)
@@ -641,6 +660,9 @@ namespace VisionInference::Detail
 	{
 		auto& resources = *m_resources;
 		const bool useGpuPostprocess = resources.m_postprocessBackend == ProcessingBackend::Cuda;
+#if VI_ENABLE_GPU_TIMING
+		resources.m_downloadTiming = resources.m_currentTiming;
+#endif
 		const auto compute = resources.m_inferenceStream.Get();
 		const auto copy = resources.m_useOutputStream ? resources.m_outputStream.Get() : compute;
 
@@ -661,7 +683,7 @@ namespace VisionInference::Detail
 
 #if VI_ENABLE_GPU_TIMING
 			if (timing && resources.m_useOutputStream &&
-				!resources.m_timing.m_outputEvents[i].m_postprocessStart.Record(compute))
+				!resources.m_timings[resources.m_currentTiming].m_outputEvents[i].m_postprocessStart.Record(compute))
 			{
 				return FinishWithError(Status::ExecutionFailed);
 			}
@@ -691,8 +713,8 @@ namespace VisionInference::Detail
 			const std::size_t index = perImageDownload ? i : 0;
 
 #if VI_ENABLE_GPU_TIMING
-			auto& events = resources.m_timing.m_outputEvents[index];
-			if (timing && useGpuPostprocess && !events.m_processed.Record(resources.m_inferenceStream.Get()))
+			auto* events = timing ? &resources.m_timings[resources.m_currentTiming].m_outputEvents[index] : nullptr;
+			if (timing && useGpuPostprocess && !events->m_processed.Record(resources.m_inferenceStream.Get()))
 			{
 				return FinishWithError(Status::ExecutionFailed);
 			}
@@ -705,7 +727,7 @@ namespace VisionInference::Detail
 			}
 
 #if VI_ENABLE_GPU_TIMING
-			if (timing && resources.m_useOutputStream && !events.m_downloadStart.Record(copy))
+			if (timing && resources.m_useOutputStream && !events->m_downloadStart.Record(copy))
 			{
 				return FinishWithError(Status::ExecutionFailed);
 			}
@@ -718,7 +740,7 @@ namespace VisionInference::Detail
 			}
 
 #if VI_ENABLE_GPU_TIMING
-			if (timing && !events.m_downloaded.Record(copy))
+			if (timing && !events->m_downloaded.Record(copy))
 			{
 				return FinishWithError(Status::ExecutionFailed);
 			}
@@ -950,7 +972,8 @@ namespace VisionInference::Detail
 		const cv::Mat& image,
 		std::size_t slotIndex,
 		[[maybe_unused]] std::size_t imageIndex, // for timing
-		[[maybe_unused]] bool measure) noexcept  // for timing
+		[[maybe_unused]] bool measure,
+		[[maybe_unused]] bool prefetch) noexcept
 	{
 		auto& resources = *m_resources;
 		auto& slot = resources.m_inputSlots[slotIndex];
@@ -976,7 +999,8 @@ namespace VisionInference::Detail
 		}
 
 #if VI_ENABLE_GPU_TIMING
-		if (measure && overlap && !resources.m_timing.m_imageEvents[imageIndex].m_uploadStart.Record(stream))
+		const auto bankIndex = prefetch ? resources.NextTiming() : resources.m_currentTiming;
+		if (measure && overlap && !resources.m_timings[bankIndex].m_imageEvents[imageIndex].m_uploadStart.Record(stream))
 		{
 			return Status::ExecutionFailed;
 		}
@@ -1008,7 +1032,7 @@ namespace VisionInference::Detail
 		}
 
 #if VI_ENABLE_GPU_TIMING
-		if (measure && !resources.m_timing.m_imageEvents[imageIndex].m_uploaded.Record(stream))
+		if (measure && !resources.m_timings[bankIndex].m_imageEvents[imageIndex].m_uploaded.Record(stream))
 		{
 			return Status::ExecutionFailed;
 		}
@@ -1048,7 +1072,7 @@ namespace VisionInference::Detail
 				break;
 			}
 
-			const auto status = Upload(nextImages[i], index, i, false);
+			const auto status = Upload(nextImages[i], index, i, resources.m_enableGpuTiming, true);
 			if (status != Status::Ok)
 			{
 				// 선행 복사는 선택 작업이다. 모든 스트림이 정상 종료된 경우에만
@@ -1139,7 +1163,7 @@ namespace VisionInference::Detail
 		}
 
 #if VI_ENABLE_GPU_TIMING
-		if (measure && overlap && !resources.m_timing.m_imageEvents[imageIndex].m_preprocessStart.Record(stream))
+		if (measure && overlap && !resources.m_timings[resources.m_currentTiming].m_imageEvents[imageIndex].m_preprocessStart.Record(stream))
 		{
 			return Status::ExecutionFailed;
 		}
@@ -1164,7 +1188,7 @@ namespace VisionInference::Detail
 		}
 
 #if VI_ENABLE_GPU_TIMING
-		if (measure && !resources.m_timing.m_imageEvents[imageIndex].m_processed.Record(stream))
+		if (measure && !resources.m_timings[resources.m_currentTiming].m_imageEvents[imageIndex].m_processed.Record(stream))
 		{
 			return Status::ExecutionFailed;
 		}
@@ -1483,10 +1507,16 @@ namespace VisionInference::Detail
 		}
 
 #if VI_ENABLE_GPU_TIMING
-		const auto timingStatus = CreateTimingEvents(resources);
-		if (timingStatus != Status::Ok)
+		if (resources.m_enableGpuTiming)
 		{
-			return timingStatus;
+			for (auto& bank : resources.m_timings)
+			{
+				const auto status = CreateTimingEvents(resources, bank);
+				if (status != Status::Ok)
+				{
+					return status;
+				}
+			}
 		}
 #endif
 

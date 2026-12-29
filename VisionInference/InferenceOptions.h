@@ -52,6 +52,8 @@ namespace VisionInference
 		// OverlapTransfer는 SEG의 CUDA 전후처리와 Pinned 메모리를 요구한다.
 		PipelineMode pipelineMode = PipelineMode::Sequential;
 
+		bool enableGpuTiming = false;
+
 		[[nodiscard]] bool UsesInputStream() const noexcept
 		{
 			return pipelineMode == PipelineMode::OverlapUpload || UsesOutputStream();

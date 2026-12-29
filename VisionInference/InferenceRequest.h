@@ -98,6 +98,7 @@ namespace VisionInference::Detail
 		InferenceOptions m_options;
 
 		std::vector<TaskResult> m_results;
+		GpuTiming m_timing;
 		std::size_t m_batchSize = 0;
 
 		// SEG 이미지 한 장에 허용되는 최대 픽셀 수

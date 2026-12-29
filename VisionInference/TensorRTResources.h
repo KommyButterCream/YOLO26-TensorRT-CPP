@@ -20,6 +20,7 @@ namespace VisionInference::Detail
 	{
 		std::int32_t m_deviceId = -1;
 
+		bool m_enableGpuTiming = false;
 		bool m_executionFailed = false;
 		bool m_dynamicBatch = false; // 엔진 입력의 첫 차원이 동적인지 여부
 		BatchMode m_batchMode = BatchMode::Dynamic;
@@ -73,7 +74,17 @@ namespace VisionInference::Detail
 			};
 
 			std::vector<OutputEvents> m_outputEvents;
-		} m_timing;
+		};
+
+		// 이전 다운로드, 현재 추론, 다음 선행 업로드가 이벤트를 덮어쓰지 않도록 분리한다.
+		std::array<TimingEvents, 3> m_timings;
+		std::size_t m_currentTiming = 0;
+		std::size_t m_downloadTiming = 0;
+
+		std::size_t NextTiming() const noexcept
+		{
+			return (m_currentTiming + 1) % m_timings.size();
+		}
 #endif
 
 		std::vector<InputSlot> m_inputSlots;

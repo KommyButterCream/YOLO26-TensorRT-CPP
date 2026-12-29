@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="476" viewBox="0 0 1120 476" role="img" aria-labelledby="title desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">FP32 vs FP16 engines</title>
+<desc id="desc">CLS FP32 1048.4 FPS. CLS FP16 1275.4 FPS. OBJ FP32 428.6 FPS. OBJ FP16 618.4 FPS. SEG FP32 265.8 FPS. SEG FP16 371.3 FPS</desc>
+<rect x="1" y="1" width="1118" height="474" rx="16" fill="#fff" stroke="#d7dfe9" stroke-width="2"/>
+<text x="40" y="40" font-size="16" font-weight="700" fill="#305e99" text-anchor="start">VISIONINFERENCE    /    04    /    END-TO-END THROUGHPUT</text>
+<text x="1080" y="40" font-size="16" font-weight="700" fill="#52647a" text-anchor="end">IMAGES / SECOND</text>
+<text x="40" y="86" font-size="35" font-weight="700" fill="#17283e" text-anchor="start">FP32 vs FP16 engines</text>
+<text x="40" y="120" font-size="19" font-weight="500" fill="#52647a" text-anchor="start">Fixed batch 1   /   CUDA Graph ON   /   FP32 input and output</text>
+<text x="40" y="179" font-size="24" font-weight="700" fill="#17283e" text-anchor="start">CLS</text>
+<text x="366" y="179" font-size="23" font-weight="700" fill="#007768" text-anchor="end">+21.7%</text>
+<text x="40" y="218" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">FP32</text>
+<text x="366" y="218" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">1,048.4</text>
+<rect x="40" y="230" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="40" y="230" width="267.96" height="15" fill="#94a5b9" rx="5"/>
+<text x="40" y="286" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">FP16</text>
+<text x="366" y="286" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">1,275.4</text>
+<rect x="40" y="298" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="40" y="298" width="326.0" height="15" fill="#07877a" rx="5"/>
+<text x="40" y="362" font-size="18" font-weight="500" fill="#52647a" text-anchor="start">GPU pre  /  CPU post</text>
+<text x="394" y="179" font-size="24" font-weight="700" fill="#17283e" text-anchor="start">OBJ</text>
+<text x="720" y="179" font-size="23" font-weight="700" fill="#007768" text-anchor="end">+44.3%</text>
+<text x="394" y="218" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">FP32</text>
+<text x="720" y="218" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">428.6</text>
+<rect x="394" y="230" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="394" y="230" width="225.93" height="15" fill="#94a5b9" rx="5"/>
+<text x="394" y="286" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">FP16</text>
+<text x="720" y="286" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">618.4</text>
+<rect x="394" y="298" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="394" y="298" width="326.0" height="15" fill="#07877a" rx="5"/>
+<text x="394" y="362" font-size="18" font-weight="500" fill="#52647a" text-anchor="start">GPU pre  /  GPU post</text>
+<text x="748" y="179" font-size="24" font-weight="700" fill="#17283e" text-anchor="start">SEG</text>
+<text x="1074" y="179" font-size="23" font-weight="700" fill="#007768" text-anchor="end">+39.7%</text>
+<text x="748" y="218" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">FP32</text>
+<text x="1074" y="218" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">265.8</text>
+<rect x="748" y="230" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="748" y="230" width="233.32" height="15" fill="#94a5b9" rx="5"/>
+<text x="748" y="286" font-size="19" font-weight="600" fill="#52647a" text-anchor="start">FP16</text>
+<text x="1074" y="286" font-size="20" font-weight="700" fill="#17283e" text-anchor="end">371.3</text>
+<rect x="748" y="298" width="326" height="15" fill="#edf2f6" rx="5"/>
+<rect x="748" y="298" width="326.0" height="15" fill="#07877a" rx="5"/>
+<text x="748" y="362" font-size="18" font-weight="500" fill="#52647a" text-anchor="start">GPU pre  /  GPU post</text>
+<path d="M40 385H1080" stroke="#d7dfe9"/>
+<text x="40" y="421" font-size="19" font-weight="600" fill="#17283e" text-anchor="start">RTX 4060   /   YOLO26n   /   1920 × 1080   /   Pinned   /   Sequential   /   Async depth 8</text>
+<text x="40" y="453" font-size="18" font-weight="500" fill="#52647a" text-anchor="start">Median of 3 runs. Bars scale within each task. Percentages compare the last row with the first.</text>
+</svg>

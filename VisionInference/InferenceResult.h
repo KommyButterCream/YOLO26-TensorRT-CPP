@@ -17,6 +17,20 @@ namespace VisionInference
 
 	class RequestToken;
 
+	// CUDA ElapsedTime 측정 결과
+	struct GpuTiming
+	{
+		// 측정 OFF 또는 측정값이 유효하지 않은 경우 false다.
+		bool m_valid = false;
+
+		float m_hostToDeviceMs = 0.0f;
+		float m_preprocessMs = 0.0f;
+		float m_inferenceMs = 0.0f;
+		// CPU 후보 수집과 정렬을 제외한 GPU 후처리 구간.
+		float m_postprocessMs = 0.0f;
+		float m_deviceToHostMs = 0.0f;
+	};
+
 	struct ClassificationScore
 	{
 		std::int32_t classId = -1;
@@ -59,6 +73,9 @@ namespace VisionInference
 	public:
 		[[nodiscard]] VI_API Status GetStatus() const noexcept;
 		[[nodiscard]] VI_API std::size_t BatchSize() const noexcept;
+
+		// 요청 전체의 GPU 구간별 시간이다. 겹치는 구간의 합은 응답 시간과 다르다.
+		[[nodiscard]] VI_API GpuTiming GetGpuTiming() const noexcept;
 
 		[[nodiscard]] VI_API std::span<const ClassificationScore> Classification(std::size_t imageIndex = 0) const noexcept;
 		[[nodiscard]] VI_API std::span<const DetectionBox> Detection(std::size_t imageIndex = 0) const noexcept;

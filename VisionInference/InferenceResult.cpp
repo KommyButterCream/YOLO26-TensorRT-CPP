@@ -50,6 +50,11 @@ namespace VisionInference
 		return m_request->m_batchSize;
 	}
 
+	GpuTiming InferenceResult::GetGpuTiming() const noexcept
+	{
+		return m_status == Status::Ok && m_request ? m_request->m_timing : GpuTiming{};
+	}
+
 	std::span<const ClassificationScore> InferenceResult::Classification(std::size_t imageIndex) const noexcept
 	{
 		if (imageIndex >= BatchSize())
