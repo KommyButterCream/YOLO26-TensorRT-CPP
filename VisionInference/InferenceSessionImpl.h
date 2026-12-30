@@ -44,6 +44,21 @@ namespace VisionInference::Detail
 		[[nodiscard]] Status CloseLocked() noexcept;
 
 		void WorkerLoop(bool useInputStream, bool useOutputStream) noexcept;
+
+		[[nodiscard]] bool AcquireRequests(
+			std::shared_ptr<InferenceRequest>& request,
+			std::shared_ptr<InferenceRequest>& nextRequest,
+			bool useInputStream,
+			bool& failed) noexcept;
+
+		void ProcessRequest(InferenceRequest& request, std::span<const cv::Mat> nextImages, bool failed) noexcept;
+
+		void ProcessRequestWithOutputOverlap(
+			std::shared_ptr<InferenceRequest>& request,
+			std::span<const cv::Mat> nextImages,
+			std::shared_ptr<InferenceRequest>& downloadingRequest,
+			bool failed) noexcept;
+
 		void CompleteRequest(InferenceRequest& request, Status status) noexcept;
 		void FinishDownload(InferenceRequest& request) noexcept;
 

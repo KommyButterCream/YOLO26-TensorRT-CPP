@@ -705,6 +705,9 @@ namespace VisionInference::Detail
 				}
 			}
 
+			// 마지막 Batch Index 가 될 때 까지 넘긴다.
+			// Output TensorBuffer 에 연속된 Batch 전체 결과가 들어가 있으므로
+			// 마지막에 한번만 다운로드 하면 된다.
 			if (!perImageDownload && i + 1 < images.size())
 			{
 				continue;
